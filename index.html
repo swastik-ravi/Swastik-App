@@ -119,6 +119,18 @@ input[type=date]{color-scheme:dark}
 .aal a{color:var(--gold);text-decoration:none}
 .tbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 4px}
 .tview{display:flex;justify-content:flex-end;margin:0 0 10px}
+.bagwrap{overflow:auto;max-height:68vh;border:1px solid rgba(240,180,41,.22);border-radius:10px;-webkit-overflow-scrolling:touch}
+.fsw:fullscreen .bagwrap,.fsw.fakefs .bagwrap,.fsw:-webkit-full-screen .bagwrap{max-height:calc(100vh - 160px)}
+.bagt{border-collapse:separate;border-spacing:0;font-size:12.5px;width:max-content;min-width:100%}
+.bagt th,.bagt td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top;background:#14120E;color:var(--cream)}
+.bagt td{min-width:110px;max-width:260px}
+.bagt th{position:sticky;top:0;z-index:2;background:#1E1A12;color:var(--gold);font-size:11px;letter-spacing:.4px;white-space:nowrap}
+.bagt .c1,.bagt .c2{position:sticky;z-index:1}
+.bagt .c1{left:0;min-width:108px;max-width:108px;width:108px;font-weight:700}
+.bagt .c2{left:108px;min-width:130px;border-right:1px solid rgba(240,180,41,.3);font-weight:700}
+.bagt th.c1,.bagt th.c2{z-index:3}
+.bagt td.nw{white-space:nowrap}
+.bagt td.dl{color:#8FDB9C;font-weight:700}
 .tctl{display:flex;gap:8px;align-items:center}
 .tctl select{padding:8px;font-size:12px;border-radius:10px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
 .dots{color:var(--mut);font-size:22px;line-height:1;padding:6px 10px;cursor:pointer;user-select:none}
@@ -399,6 +411,7 @@ async function doLogin() {
     await kvSet("session", S.session); await kvSet("snap", r.attendance); await kvSet("holidays", r.holidays);
     await kvSet("wipe", false); await kvSet("lastOnline", Date.now()); S.needLogin = false; S.err = ""; $("p").value = "";
     if (r.details) { S.details = r.details; await kvSet("details", r.details); }
+    S.bag = null; await kvSet("bag", null);   // never show a previous user's report
     S.dash = null; await kvSet("dash", null);   // never show a previous user's dashboard
     S.leaves = null; await kvSet("leaves", null);
     S.assam = null; await kvSet("assam", null); S.adm = null; S.pw = null; S.dMode = "mine";
@@ -435,7 +448,7 @@ async function sync() {
 /* Clear the phone only when nothing is left waiting */
 async function afterSync() {
   if ((await outAll()).length === 0 && (await kvGet("wipe"))) {
-    await wipeAll(); S.session = null; S.details = null; S.dash = null; S.leaves = null; S.assam = null; S.adm = null; S.err = "";
+    await wipeAll(); S.session = null; S.details = null; S.bag = null; S.dash = null; S.leaves = null; S.assam = null; S.adm = null; S.err = "";
     $("pill").className = "pill"; show("login");
   }
 }
@@ -1063,7 +1076,7 @@ function monthOptions(sel) {   // from October 2026 up to this month, newest fir
 }
 
 function renderAdminDash(d) {
-  const A = S.adm || (S.adm = { tab: "o", sel: "", data: null, month: curYm(), months: {}, monErr: "" });
+  const A = S.adm || (S.adm = { tab: "o", sel: "", data: null, month: curYm(), months: {}, monErr: "", rpt: "", bagQ: "", bagLimit: 200 });
   const groups = {};
   (d.users || []).forEach(u => { (groups[u.g] = groups[u.g] || []).push(u); });
   $("dBody").innerHTML =
@@ -1074,16 +1087,28 @@ function renderAdminDash(d) {
       '<button class="btn ghost mini" onclick="downloadReport(\'ov\')">⬇ Image</button></div></div>' +
     '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsOv\')">⛶ View</button></div>' +
     '<div id="fsOv" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button><div id="admOv"></div></div>' +
-    '<div class="dtitle" style="margin:26px 0 8px">INDIVIDUAL DASHBOARD</div>' +
+    '<div class="dtitle" style="margin:26px 0 8px">OTHER REPORTS</div>' +
+    '<select id="rptSel" onchange="rptPick(this.value)" style="width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:12px">' +
+    '<option value="">Select a report…</option><option value="ind"' + (A.rpt === "ind" ? " selected" : "") + '>Individual Dashboard</option><option value="bag"' + (A.rpt === "bag" ? " selected" : "") + '>Bag Status</option></select>' +
+    '<div id="rptInd" style="display:none">' +
     '<select id="admSel" onchange="admPick(this.value)" style="width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:12px">' +
     '<option value="">Select a user…</option>' +
     Object.keys(groups).map(g => '<optgroup label="' + esc(g) + '">' + groups[g].map(u => '<option value="' + esc(u.u) + '"' + (A.sel === u.u ? " selected" : "") + ">" + esc(u.n) + "</option>").join("") + "</optgroup>").join("") +
     '</select>' +
     '<div id="admTools" style="display:none"><div class="tbar" style="justify-content:flex-end"><button class="btn ghost mini" onclick="downloadReport(\'user\')">⬇ Image</button></div>' +
     '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsUser\')">⛶ View</button></div></div>' +
-    '<div id="fsUser" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button><div id="admView"></div></div>';
+    '<div id="fsUser" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button><div id="admView"></div></div>' +
+    '</div>' +
+    '<div id="rptBag" style="display:none">' +
+      '<div class="tbar"><span class="sub" id="bagUpd" style="font-size:12px;flex:1;min-width:0"></span><div class="tctl"><button class="btn ghost mini" onclick="fetchBag()">⟳ Refresh</button></div></div>' +
+      '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsBag\')">⛶ View</button></div>' +
+      '<div id="fsBag" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button>' +
+        '<input id="bagQ" type="search" inputmode="search" autocomplete="off" placeholder="Search Shipper or Contract No…" value="' + esc(A.bagQ || "") + '" oninput="bagSearch()" style="width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:8px">' +
+        '<div class="sub" id="bagCount" style="font-size:12px;margin-bottom:8px"></div><div id="bagBox"></div></div>' +
+    '</div>';
   renderOverview();
   renderAdminView();
+  rptShow();
 }
 
 function admTab(t) { S.adm.tab = t; renderAdminDash(S.dash); }
@@ -1179,6 +1204,63 @@ async function fetchAdminDash(fresh) {
     if (!r.ok) return note(esc(r.message || "Something went wrong."));
     A.data = r.data; renderAdminView();
   } catch (e) { note("Network problem — please try again."); }
+}
+
+/* ===== BAG STATUS (admin): list from the "Bag Status" tab, search by Shipper / Contract No ===== */
+const BAG_PAGE = 200;
+const bagNorm = s => String(s == null ? "" : s).toLowerCase().replace(/\s+/g, "");
+
+function rptShow() {
+  const A = S.adm;
+  if (!A || !$("rptInd")) return;
+  $("rptInd").style.display = A.rpt === "ind" ? "" : "none";
+  $("rptBag").style.display = A.rpt === "bag" ? "" : "none";
+  if (A.rpt === "bag") { renderBag(); if (!S.bag || Date.now() - (S.bag.at || 0) > 600000) fetchBag(); }
+}
+function rptPick(v) { S.adm.rpt = v; rptShow(); }
+
+async function fetchBag() {
+  if (S.bagBusy || !S.session) return;
+  if (!navigator.onLine) { if (!S.bag) { S.bagErr = "Internet connection is needed."; renderBag(); } return; }
+  S.bagBusy = true; S.bagErr = ""; renderBag();
+  try {
+    const r = await api({ action: "bagStatus", token: S.session.token });
+    if (r.auth === false) { S.needLogin = true; render(); }
+    else if (!r.ok) { if (!S.bag) S.bagErr = r.message || "Something went wrong."; }
+    else { r.at = Date.now(); S.bag = r; await kvSet("bag", r); }
+  } catch (e) { if (!S.bag) S.bagErr = "Network problem — please try again."; }
+  finally { S.bagBusy = false; renderBag(); }
+}
+
+function bagSearch() { S.adm.bagQ = $("bagQ").value; S.adm.bagLimit = BAG_PAGE; renderBag(); }
+function bagMore() { S.adm.bagLimit = (S.adm.bagLimit || BAG_PAGE) + BAG_PAGE; renderBag(); }
+
+function renderBag() {
+  const A = S.adm, box = $("bagBox");
+  if (!A || !box) return;
+  const cnt = $("bagCount"), upd = $("bagUpd"), B = S.bag;
+  if (!B) {
+    box.innerHTML = '<div class="card sub" style="text-align:center">' + (S.bagBusy ? "Loading…" : (S.bagErr || "No data yet. Tap Refresh.")) + "</div>";
+    cnt.textContent = ""; upd.textContent = S.bagBusy ? "Loading…" : ""; return;
+  }
+  if (!B._k) B._k = B.rows.map(r => bagNorm(r[B.sc]) + "|" + bagNorm(r[B.cc]));   // what the search looks at: Shipper and Contract No
+  // every typed word must be found (spaces ignored), so "jbbrm 85" or "oasis/2130" both work
+  const q = String(A.bagQ || "").toLowerCase().split(/\s+/).map(bagNorm).filter(Boolean);
+  const hit = [];
+  B._k.forEach((k, i) => { if (q.every(t => k.indexOf(t) >= 0)) hit.push(i); });
+  const show = hit.slice(0, A.bagLimit || BAG_PAGE);
+  upd.textContent = S.bagBusy ? "Loading…" : "Updated " + new Date(B.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  cnt.textContent = q.length ? hit.length + " of " + B.rows.length + " contracts match" : B.rows.length + " contracts";
+  if (!hit.length) { box.innerHTML = '<div class="card sub" style="text-align:center">No contract found.</div>'; return; }
+  const nw = B.headers.map(t => /date|qty/i.test(t)), st = B.headers.map(t => /status/i.test(t));
+  const cls = i => (i === 0 ? "c1" : i === 1 ? "c2" : nw[i] ? "nw" : "");
+  let html = '<div class="bagwrap"><table class="bagt"><thead><tr>' + B.headers.map((t, i) => '<th class="' + cls(i) + '">' + esc(t) + "</th>").join("") + "</tr></thead><tbody>";
+  show.forEach(i => {
+    html += "<tr>" + B.rows[i].map((v, c) => '<td class="' + cls(c) + (st[c] && /^delivered/i.test(v) ? " dl" : "") + '">' + (v ? esc(v) : '<span style="opacity:.35">–</span>') + "</td>").join("") + "</tr>";
+  });
+  html += "</tbody></table></div>";
+  if (hit.length > show.length) html += '<div style="text-align:center;margin-top:10px"><button class="btn ghost mini" onclick="bagMore()">Show more (' + (hit.length - show.length) + " left)</button></div>";
+  box.innerHTML = html;
 }
 
 /* ===== FULL SCREEN (phones turn to landscape; on a computer it simply fills the screen) ===== */
@@ -1485,6 +1567,7 @@ document.addEventListener("click", () => { $("infoMenu").style.display = "none";
   S.leaves = (await kvGet("leaves")) || null;
   S.assam = (await kvGet("assam")) || null;
   S.details = (await kvGet("details")) || null;
+  S.bag = (await kvGet("bag")) || null;
   if ((await outAll()).length) bgSync();
   if (s) { S.session = s; if (await checkGate()) retryGate(); else { show("home"); render(); sync(); if (back === "att") openAtt(); } } else show("login");
   addEventListener("online", () => $("gate").classList.contains("on") ? retryGate() : sync());
