@@ -120,17 +120,38 @@ input[type=date]{color-scheme:dark}
 .tbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 4px}
 .tview{display:flex;justify-content:flex-end;margin:0 0 10px}
 .bagwrap{overflow:auto;max-height:68vh;border:1px solid rgba(240,180,41,.22);border-radius:10px;-webkit-overflow-scrolling:touch}
-.fsw:fullscreen .bagwrap,.fsw.fakefs .bagwrap,.fsw:-webkit-full-screen .bagwrap{max-height:calc(100vh - 160px)}
+.fsw:fullscreen .bagwrap{max-height:calc(100vh - 125px)}
+.fsw:-webkit-full-screen .bagwrap{max-height:calc(100vh - 125px)}
+.fsw.fakefs .bagwrap{max-height:calc(100vh - 125px)}
 .bagt{border-collapse:separate;border-spacing:0;font-size:12.5px;width:max-content;min-width:100%}
 .bagt th,.bagt td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top;background:#14120E;color:var(--cream)}
 .bagt td{min-width:110px;max-width:260px}
 .bagt th{position:sticky;top:0;z-index:2;background:#1E1A12;color:var(--gold);font-size:11px;letter-spacing:.4px;white-space:nowrap}
-.bagt .c1,.bagt .c2{position:sticky;z-index:1}
-.bagt .c1{left:0;min-width:108px;max-width:108px;width:108px;font-weight:700}
-.bagt .c2{left:108px;min-width:130px;border-right:1px solid rgba(240,180,41,.3);font-weight:700}
-.bagt th.c1,.bagt th.c2{z-index:3}
+.bagt .c1,.bagt .c2{font-weight:700}
+.bagt .c2{border-right:1px solid rgba(240,180,41,.3)}
+/* Shipper + Contract No stay in place while scrolling sideways ONLY in full screen View (on the phone page everything scrolls) */
+.fsw:fullscreen .bagt .c1,.fsw:fullscreen .bagt .c2{position:sticky;z-index:1}
+.fsw:-webkit-full-screen .bagt .c1,.fsw:-webkit-full-screen .bagt .c2{position:sticky;z-index:1}
+.fsw.fakefs .bagt .c1,.fsw.fakefs .bagt .c2{position:sticky;z-index:1}
+.fsw:fullscreen .bagt .c1{left:0;min-width:108px;max-width:108px;width:108px}
+.fsw:-webkit-full-screen .bagt .c1{left:0;min-width:108px;max-width:108px;width:108px}
+.fsw.fakefs .bagt .c1{left:0;min-width:108px;max-width:108px;width:108px}
+.fsw:fullscreen .bagt .c2{left:108px;min-width:130px}
+.fsw:-webkit-full-screen .bagt .c2{left:108px;min-width:130px}
+.fsw.fakefs .bagt .c2{left:108px;min-width:130px}
+.fsw:fullscreen .bagt th.c1,.fsw:fullscreen .bagt th.c2{z-index:3}
+.fsw:-webkit-full-screen .bagt th.c1,.fsw:-webkit-full-screen .bagt th.c2{z-index:3}
+.fsw.fakefs .bagt th.c1,.fsw.fakefs .bagt th.c2{z-index:3}
 .bagt td.nw{white-space:nowrap}
 .bagt td.dl{color:#8FDB9C;font-weight:700}
+.bagbar{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.bagq{flex:1;min-width:0;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
+.fsw:fullscreen .bagbar{position:sticky;top:0;z-index:5;background:#14120E;padding-bottom:4px}
+.fsw:-webkit-full-screen .bagbar{position:sticky;top:0;z-index:5;background:#14120E;padding-bottom:4px}
+.fsw.fakefs .bagbar{position:sticky;top:0;z-index:5;background:#14120E;padding-bottom:4px}
+.fsw:fullscreen .bagbar .fsx{position:static;margin:0;flex:none;white-space:nowrap;padding:12px 14px}
+.fsw:-webkit-full-screen .bagbar .fsx{position:static;margin:0;flex:none;white-space:nowrap;padding:12px 14px}
+.fsw.fakefs .bagbar .fsx{position:static;margin:0;flex:none;white-space:nowrap;padding:12px 14px}
 .tctl{display:flex;gap:8px;align-items:center}
 .tctl select{padding:8px;font-size:12px;border-radius:10px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
 .dots{color:var(--mut);font-size:22px;line-height:1;padding:6px 10px;cursor:pointer;user-select:none}
@@ -1102,8 +1123,9 @@ function renderAdminDash(d) {
     '<div id="rptBag" style="display:none">' +
       '<div class="tbar"><span class="sub" id="bagUpd" style="font-size:12px;flex:1;min-width:0"></span><div class="tctl"><button class="btn ghost mini" onclick="fetchBag()">⟳ Refresh</button></div></div>' +
       '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsBag\')">⛶ View</button></div>' +
-      '<div id="fsBag" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button>' +
-        '<input id="bagQ" type="search" inputmode="search" autocomplete="off" placeholder="Search Shipper or Contract No…" value="' + esc(A.bagQ || "") + '" oninput="bagSearch()" style="width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:8px">' +
+      '<div id="fsBag" class="fsw"><div class="bagbar">' +
+        '<input id="bagQ" class="bagq" type="search" inputmode="search" autocomplete="off" placeholder="Search Shipper or Contract No…" value="' + esc(A.bagQ || "") + '" oninput="bagSearch()">' +
+        '<button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button></div>' +
         '<div class="sub" id="bagCount" style="font-size:12px;margin-bottom:8px"></div><div id="bagBox"></div></div>' +
     '</div>';
   renderOverview();
