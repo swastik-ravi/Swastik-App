@@ -144,6 +144,15 @@ input[type=date]{color-scheme:dark}
 .fsw.fakefs .bagt th.c1,.fsw.fakefs .bagt th.c2{z-index:3}
 .bagt td.nw{white-space:nowrap}
 .bagt td.dl{color:#8FDB9C;font-weight:700}
+.hubbar{margin:0 0 10px}
+.hubbar .btn{width:auto;padding:9px 16px;font-size:14px;color:var(--gold);border-color:rgba(240,180,41,.4)}
+.hubwrap{position:relative;min-height:360px}
+.hubslide{position:absolute;top:0;left:0;z-index:30;width:clamp(150px,25vw,260px);background:#1C1913;border:1px solid rgba(240,180,41,.35);border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 22px rgba(0,0,0,.6);transform:translateX(-106%);transition:transform .25s ease;pointer-events:none;overflow:hidden}
+.hubslide.open{transform:none;pointer-events:auto}
+.hubh{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 6px 14px;font-size:11px;letter-spacing:.9px;color:var(--gold);font-weight:700}
+.hubh button{background:none;border:0;color:var(--gold);font-size:20px;line-height:1;padding:4px 8px}
+.hubi{display:block;width:100%;text-align:left;padding:13px 14px;background:none;border:0;border-top:1px solid rgba(255,255,255,.07);color:var(--cream);font-size:14px;font-weight:600}
+.hubi.on{background:rgba(240,180,41,.16);color:var(--gold)}
 .bagbar{display:flex;gap:10px;align-items:center;margin-bottom:8px}
 .bagq{flex:1;min-width:0;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
 .fsw:fullscreen .bagbar{position:sticky;top:0;z-index:5;background:#14120E;padding-bottom:4px}
@@ -1096,44 +1105,104 @@ function monthOptions(sel) {   // from October 2026 up to this month, newest fir
   return out.reverse().map(k => '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + esc(new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" })) + "</option>").join("");
 }
 
+/* ===== ADMIN DASHBOARD HUB: a report list slides in from the left over the report; choosing a report closes it ===== */
+const HUB = [["o", "Office Staff"], ["s", "Sales Man"], ["ind", "Individual Dashboard"], ["bag", "Bag Status"], ["att", "Attendance"], ["leave", "Leave"]];
+const hubName = k => (HUB.find(x => x[0] === k) || [0, ""])[1];
+
 function renderAdminDash(d) {
-  const A = S.adm || (S.adm = { tab: "o", sel: "", data: null, month: curYm(), months: {}, monErr: "", rpt: "", bagQ: "", bagLimit: 200 });
+  const A = S.adm || (S.adm = { tab: "o", rpt: "o", hubOpen: true, sel: "", data: null, month: curYm(), months: {}, monErr: "", bagQ: "", bagLimit: 200 });
   const groups = {};
   (d.users || []).forEach(u => { (groups[u.g] = groups[u.g] || []).push(u); });
+  const SEL = "width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)";
   $("dBody").innerHTML =
-    '<div class="row2"><button class="tabbtn' + (A.tab === "o" ? " on" : "") + '" onclick="admTab(\'o\')">Office Staff</button>' +
-    '<button class="tabbtn' + (A.tab === "s" ? " on" : "") + '" onclick="admTab(\'s\')">Sales Man</button></div>' +
-    '<div class="tbar"><span class="sub" id="ovLabel" style="font-size:12px;flex:1;min-width:0"></span><div class="tctl">' +
-      (A.tab === "s" ? '<select id="ovMonth" onchange="ovMonth(this.value)">' + monthOptions(A.month) + "</select>" : "") +
-      '<button class="btn ghost mini" onclick="downloadReport(\'ov\')">⬇ Image</button></div></div>' +
-    '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsOv\')">⛶ View</button></div>' +
-    '<div id="fsOv" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button><div id="admOv"></div></div>' +
-    '<div class="dtitle" style="margin:26px 0 8px">OTHER REPORTS</div>' +
-    '<select id="rptSel" onchange="rptPick(this.value)" style="width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:12px">' +
-    '<option value="">Select a report…</option><option value="ind"' + (A.rpt === "ind" ? " selected" : "") + '>Individual Dashboard</option><option value="bag"' + (A.rpt === "bag" ? " selected" : "") + '>Bag Status</option></select>' +
-    '<div id="rptInd" style="display:none">' +
-    '<select id="admSel" onchange="admPick(this.value)" style="width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:12px">' +
-    '<option value="">Select a user…</option>' +
-    Object.keys(groups).map(g => '<optgroup label="' + esc(g) + '">' + groups[g].map(u => '<option value="' + esc(u.u) + '"' + (A.sel === u.u ? " selected" : "") + ">" + esc(u.n) + "</option>").join("") + "</optgroup>").join("") +
-    '</select>' +
-    '<div id="admTools" style="display:none"><div class="tbar" style="justify-content:flex-end"><button class="btn ghost mini" onclick="downloadReport(\'user\')">⬇ Image</button></div>' +
-    '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsUser\')">⛶ View</button></div></div>' +
-    '<div id="fsUser" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button><div id="admView"></div></div>' +
-    '</div>' +
-    '<div id="rptBag" style="display:none">' +
+    '<div class="hubbar"><button class="btn ghost" id="hubBtn" onclick="hubToggle()"></button></div>' +
+    '<div class="hubwrap">' +
+    '<div id="hubSlide" class="hubslide"><div class="hubh"><span>REPORTS</span><button onclick="hubToggle(false)" aria-label="Close list">«</button></div>' +
+      HUB.map(x => '<button class="hubi" data-k="' + x[0] + '" onclick="hubPick(\'' + x[0] + '\')">' + x[1] + "</button>").join("") + "</div>" +
+
+    /* Office Staff / Sales Man */
+    '<div id="paneOv">' +
+      '<div class="tbar"><span class="sub" id="ovLabel" style="font-size:12px;flex:1;min-width:0"></span><div class="tctl">' +
+        '<select id="ovMonth" onchange="ovMonth(this.value)" style="display:none">' + monthOptions(A.month) + "</select>" +
+        '<button class="btn ghost mini" onclick="downloadReport(\'ov\')">⬇ Image</button></div></div>' +
+      '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsOv\')">⛶ View</button></div>' +
+      '<div id="fsOv" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button><div id="admOv"></div></div>' +
+    "</div>" +
+
+    /* Individual Dashboard */
+    '<div id="paneInd" style="display:none">' +
+      '<select id="admSel" onchange="admPick(this.value)" style="' + SEL + ';margin-bottom:12px">' +
+      '<option value="">Select a user…</option>' +
+      Object.keys(groups).map(g => '<optgroup label="' + esc(g) + '">' + groups[g].map(u => '<option value="' + esc(u.u) + '"' + (A.sel === u.u ? " selected" : "") + ">" + esc(u.n) + "</option>").join("") + "</optgroup>").join("") +
+      "</select>" +
+      '<div id="admTools" style="display:none"><div class="tbar" style="justify-content:flex-end"><button class="btn ghost mini" onclick="downloadReport(\'user\')">⬇ Image</button></div>' +
+      '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsUser\')">⛶ View</button></div></div>' +
+      '<div id="fsUser" class="fsw"><button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button><div id="admView"></div></div>' +
+    "</div>" +
+
+    /* Bag Status */
+    '<div id="paneBag" style="display:none">' +
       '<div class="tbar"><span class="sub" id="bagUpd" style="font-size:12px;flex:1;min-width:0"></span><div class="tctl"><button class="btn ghost mini" onclick="fetchBag()">⟳ Refresh</button></div></div>' +
       '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsBag\')">⛶ View</button></div>' +
       '<div id="fsBag" class="fsw"><div class="bagbar">' +
         '<input id="bagQ" class="bagq" type="search" inputmode="search" autocomplete="off" placeholder="Search Shipper or Contract No…" value="' + esc(A.bagQ || "") + '" oninput="bagSearch()">' +
         '<button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button></div>' +
         '<div class="sub" id="bagCount" style="font-size:12px;margin-bottom:8px"></div><div id="bagBox"></div></div>' +
-    '</div>';
+    "</div>" +
+
+    /* Attendance (all users) */
+    '<div id="paneAtt" style="display:none">' +
+      '<div class="dtitle" style="margin-top:0">ATTENDANCE · ALL USERS</div>' +
+      '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px">' +
+        '<div style="flex:1;min-width:120px"><label>From</label><input type="date" id="haFrom" style="margin:0"></div>' +
+        '<div style="flex:1;min-width:120px"><label>To</label><input type="date" id="haTo" style="margin:0"></div>' +
+        '<button class="btn" style="width:auto;padding:13px 18px;font-size:14px" onclick="loadAdminAtt(\'ha\')">Show</button></div>' +
+      '<div class="sub" id="haSum" style="margin:0 0 10px"></div><div id="haBody"></div>' +
+    "</div>" +
+
+    /* Leave requests (all users) */
+    '<div id="paneLeave" style="display:none">' +
+      '<div class="dtitle" style="margin-top:0">LEAVE REQUESTS · ALL USERS</div>' +
+      '<select id="hlFilter" onchange="renderAdminLeave(\'hl\')" style="' + SEL + ';margin-bottom:10px">' +
+        '<option value="">All status</option><option value="pend">Pending</option><option value="yes">Approved</option><option value="no">Not Approved</option><option value="can">Cancel</option><option value="lop">LOP</option></select>' +
+      '<div class="tbar"><span class="sub" id="hlSum" style="flex:1;min-width:0"></span><div class="tctl"><button class="btn ghost mini" onclick="loadAdminLeave(\'hl\')">⟳ Refresh</button></div></div>' +
+      '<div id="hlBody"></div>' +
+    "</div>" +
+    "</div>";
   renderOverview();
   renderAdminView();
-  rptShow();
+  hubShow();
 }
 
-function admTab(t) { S.adm.tab = t; renderAdminDash(S.dash); }
+function hubToggle(open) { const A = S.adm; A.hubOpen = open === undefined ? !A.hubOpen : !!open; hubSync(); }
+function hubSync() {
+  const A = S.adm, s = $("hubSlide");
+  if (!A || !s) return;
+  s.classList.toggle("open", !!A.hubOpen);
+  $("hubBtn").textContent = (A.hubOpen ? "«  " : "»  ") + hubName(A.rpt);
+  s.querySelectorAll(".hubi").forEach(b => b.classList.toggle("on", b.dataset.k === A.rpt));
+}
+function hubPick(k) {
+  const A = S.adm;
+  A.rpt = k; if (k === "o" || k === "s") A.tab = k;
+  A.hubOpen = false;          // the list slides away and the report fills the screen
+  hubShow();
+}
+function hubShow() {
+  const A = S.adm;
+  if (!A || !$("hubSlide")) return;
+  const ov = A.rpt === "o" || A.rpt === "s";
+  $("paneOv").style.display = ov ? "" : "none";
+  $("paneInd").style.display = A.rpt === "ind" ? "" : "none";
+  $("paneBag").style.display = A.rpt === "bag" ? "" : "none";
+  $("paneAtt").style.display = A.rpt === "att" ? "" : "none";
+  $("paneLeave").style.display = A.rpt === "leave" ? "" : "none";
+  hubSync();
+  if (ov) { $("ovMonth").style.display = A.rpt === "s" ? "" : "none"; renderOverview(); }
+  else if (A.rpt === "bag") { renderBag(); if (!S.bag || Date.now() - (S.bag.at || 0) > 600000) fetchBag(); }
+  else if (A.rpt === "att") { $("haFrom").value = todayStr(); $("haTo").value = todayStr(); loadAdminAtt("ha"); }   // always starts with today
+  else if (A.rpt === "leave") { $("hlFilter").value = ""; loadAdminLeave("hl"); }
+}
 
 /* Overall report: one column per person, best first. Office Staff: height = % of tasks done. Sales Man: height = tons. */
 function overviewPart() {
@@ -1231,15 +1300,6 @@ async function fetchAdminDash(fresh) {
 /* ===== BAG STATUS (admin): list from the "Bag Status" tab, search by Shipper / Contract No ===== */
 const BAG_PAGE = 200;
 const bagNorm = s => String(s == null ? "" : s).toLowerCase().replace(/\s+/g, "");
-
-function rptShow() {
-  const A = S.adm;
-  if (!A || !$("rptInd")) return;
-  $("rptInd").style.display = A.rpt === "ind" ? "" : "none";
-  $("rptBag").style.display = A.rpt === "bag" ? "" : "none";
-  if (A.rpt === "bag") { renderBag(); if (!S.bag || Date.now() - (S.bag.at || 0) > 600000) fetchBag(); }
-}
-function rptPick(v) { S.adm.rpt = v; rptShow(); }
 
 async function fetchBag() {
   if (S.bagBusy || !S.session) return;
@@ -1405,8 +1465,8 @@ function openAdminAtt() {
   loadAdminAtt();
 }
 
-async function loadAdminAtt() {
-  const from = $("aaFrom").value, to = $("aaTo").value, body = $("aaBody"), sum = $("aaSum");
+async function loadAdminAtt(p = "aa") {
+  const from = $(p + "From").value, to = $(p + "To").value, body = $(p + "Body"), sum = $(p + "Sum");
   if (!from || !to) { sum.textContent = "Please pick both dates."; return; }
   if (from > to) { sum.textContent = "From date must be on or before To date."; return; }
   if (!navigator.onLine) { sum.textContent = ""; body.innerHTML = infoCard("Internet connection is needed."); return; }
@@ -1415,13 +1475,13 @@ async function loadAdminAtt() {
     const r = await api({ action: "adminAttendance", token: S.session.token, from: from, to: to });
     if (r.auth === false) { S.needLogin = true; render(); return; }
     if (!r.ok) { body.innerHTML = infoCard(esc(r.message || "Something went wrong.")); return; }
-    renderAdminAtt(r, from, to);
+    renderAdminAtt(r, from, to, p);
   } catch (e) { body.innerHTML = infoCard("Network problem — please try again."); }
 }
 
-function renderAdminAtt(r, from, to) {
-  const body = $("aaBody"), people = new Set(r.rows.map(x => x.u)).size;
-  $("aaSum").textContent = r.total + " entr" + (r.total === 1 ? "y" : "ies") + " · " + people + " " + (people === 1 ? "person" : "people") + (r.total > r.rows.length ? " (showing the latest " + r.rows.length + ")" : "");
+function renderAdminAtt(r, from, to, p = "aa") {
+  const body = $(p + "Body"), people = new Set(r.rows.map(x => x.u)).size;
+  $(p + "Sum").textContent = r.total + " entr" + (r.total === 1 ? "y" : "ies") + " · " + people + " " + (people === 1 ? "person" : "people") + (r.total > r.rows.length ? " (showing the latest " + r.rows.length + ")" : "");
   if (!r.rows.length) { body.innerHTML = infoCard(from === to && from === todayStr() ? "No attendance marked today yet." : "No attendance found for this period."); return; }
   let html = "", cur = "";
   r.rows.forEach(x => {
@@ -1444,22 +1504,22 @@ function openAdminLeave() {
   loadAdminLeave();
 }
 
-async function loadAdminLeave() {
-  if (!navigator.onLine) { $("alBody").innerHTML = infoCard("Internet connection is needed."); return; }
+async function loadAdminLeave(p = "al") {
+  if (!navigator.onLine) { $(p + "Body").innerHTML = infoCard("Internet connection is needed."); return; }
   try {
     const r = await api({ action: "adminLeave", token: S.session.token });
     if (r.auth === false) { S.needLogin = true; render(); return; }
-    if (!r.ok) { $("alBody").innerHTML = infoCard(esc(r.message || "Something went wrong.")); return; }
-    aLeaveRows = r.rows; renderAdminLeave();
-  } catch (e) { $("alBody").innerHTML = infoCard("Network problem — please try again."); }
+    if (!r.ok) { $(p + "Body").innerHTML = infoCard(esc(r.message || "Something went wrong.")); return; }
+    aLeaveRows = r.rows; renderAdminLeave(p);
+  } catch (e) { $(p + "Body").innerHTML = infoCard("Network problem — please try again."); }
 }
 
-function renderAdminLeave() {
+function renderAdminLeave(p = "al") {
   if (!aLeaveRows) return;
-  const f = $("alFilter").value, rows = aLeaveRows.filter(x => !f || statusInfo(x.status).c === f);
-  $("alSum").textContent = rows.length + " request" + (rows.length === 1 ? "" : "s");
-  if (!rows.length) { $("alBody").innerHTML = infoCard("No leave requests found."); return; }
-  $("alBody").innerHTML = rows.map(x => {
+  const f = $(p + "Filter").value, rows = aLeaveRows.filter(x => !f || statusInfo(x.status).c === f);
+  $(p + "Sum").textContent = rows.length + " request" + (rows.length === 1 ? "" : "s");
+  if (!rows.length) { $(p + "Body").innerHTML = infoCard("No leave requests found."); return; }
+  $(p + "Body").innerHTML = rows.map(x => {
     const st = statusInfo(x.status), applied = new Date(x.ts).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
     return '<div class="lit"><div class="lh"><b>' + esc(x.n) + " · " + esc(x.type) + "</b><span>" + esc(fmtLv(x.start)) + " → " + esc(fmtLv(x.end)) + "</span></div>" +
       '<div class="sub" style="font-size:11px">Applied ' + esc(applied) + (x.excl === "Yes" ? " · Except Holiday &amp; Week Off" : "") + "</div>" +
