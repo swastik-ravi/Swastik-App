@@ -108,7 +108,7 @@ input[type=date]{color-scheme:dark}
 
 .btn.ic{padding:10px 13px;font-size:16px}
 .btn.mini{width:auto;padding:7px 12px;font-size:12px}
-.fsx{display:none;width:auto;padding:9px 14px;font-size:13px;background:#1C1913}
+.fsx{display:none;width:auto;padding:7px 12px;font-size:12px;background:#1C1913}
 .fsw:fullscreen{background:#14120E;overflow:auto;padding:14px 16px}
 .fsw:-webkit-full-screen{background:#14120E;overflow:auto;padding:14px 16px}
 .fsw.fakefs{position:fixed;inset:0;z-index:60;background:#14120E;overflow:auto;padding:14px 16px}
@@ -128,39 +128,41 @@ input[type=date]{color-scheme:dark}
 .bagt td{min-width:110px;max-width:260px}
 .bagt th{position:sticky;top:0;z-index:2;background:#1E1A12;color:var(--gold);font-size:11px;letter-spacing:.4px;white-space:nowrap}
 .bagt .c1,.bagt .c2{font-weight:700}
+.bagt .c1{min-width:108px;max-width:108px;width:108px}
+.bagt .c2{min-width:154px}
 .bagt .c2{border-right:1px solid rgba(240,180,41,.3)}
 /* Shipper + Contract No stay in place while scrolling sideways ONLY in full screen View (on the phone page everything scrolls) */
 .fsw:fullscreen .bagt .c1,.fsw:fullscreen .bagt .c2{position:sticky;z-index:1}
 .fsw:-webkit-full-screen .bagt .c1,.fsw:-webkit-full-screen .bagt .c2{position:sticky;z-index:1}
 .fsw.fakefs .bagt .c1,.fsw.fakefs .bagt .c2{position:sticky;z-index:1}
-.fsw:fullscreen .bagt .c1{left:0;min-width:108px;max-width:108px;width:108px}
-.fsw:-webkit-full-screen .bagt .c1{left:0;min-width:108px;max-width:108px;width:108px}
-.fsw.fakefs .bagt .c1{left:0;min-width:108px;max-width:108px;width:108px}
-.fsw:fullscreen .bagt .c2{left:108px;min-width:130px}
-.fsw:-webkit-full-screen .bagt .c2{left:108px;min-width:130px}
-.fsw.fakefs .bagt .c2{left:108px;min-width:130px}
+.fsw:fullscreen .bagt .c1{left:0}
+.fsw:-webkit-full-screen .bagt .c1{left:0}
+.fsw.fakefs .bagt .c1{left:0}
+.fsw:fullscreen .bagt .c2{left:108px}
+.fsw:-webkit-full-screen .bagt .c2{left:108px}
+.fsw.fakefs .bagt .c2{left:108px}
 .fsw:fullscreen .bagt th.c1,.fsw:fullscreen .bagt th.c2{z-index:3}
 .fsw:-webkit-full-screen .bagt th.c1,.fsw:-webkit-full-screen .bagt th.c2{z-index:3}
 .fsw.fakefs .bagt th.c1,.fsw.fakefs .bagt th.c2{z-index:3}
 .bagt td.nw{white-space:nowrap}
 .bagt td.dl{color:#8FDB9C;font-weight:700}
 .hubbar{margin:0 0 10px}
-.hubbar .btn{width:auto;padding:9px 16px;font-size:14px;color:var(--gold);border-color:rgba(240,180,41,.4)}
-.hubwrap{position:relative;min-height:360px}
-.hubslide{position:absolute;top:0;left:0;z-index:30;width:clamp(150px,25vw,260px);background:#1C1913;border:1px solid rgba(240,180,41,.35);border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 22px rgba(0,0,0,.6);transform:translateX(-106%);transition:transform .25s ease;pointer-events:none;overflow:hidden}
-.hubslide.open{transform:none;pointer-events:auto}
+.hubbar .btn{color:var(--gold);border-color:rgba(240,180,41,.4)}
+.hubwrap{position:relative;min-height:360px;overflow:hidden}
+.hubslide{position:absolute;top:0;left:0;z-index:30;width:clamp(150px,25vw,260px);background:#1C1913;border:1px solid rgba(240,180,41,.35);border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 22px rgba(0,0,0,.6);transform:translateX(-106%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s;pointer-events:none;overflow:hidden}
+.hubslide.open{transform:none;visibility:visible;transition:transform .25s ease,visibility 0s;pointer-events:auto}
 .hubh{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 6px 14px;font-size:11px;letter-spacing:.9px;color:var(--gold);font-weight:700}
 .hubh button{background:none;border:0;color:var(--gold);font-size:20px;line-height:1;padding:4px 8px}
 .hubi{display:block;width:100%;text-align:left;padding:13px 14px;background:none;border:0;border-top:1px solid rgba(255,255,255,.07);color:var(--cream);font-size:14px;font-weight:600}
 .hubi.on{background:rgba(240,180,41,.16);color:var(--gold)}
-.bagbar{display:flex;gap:10px;align-items:center;margin-bottom:8px}
-.bagq{flex:1;min-width:0;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
+.bagbar{display:flex;gap:10px;align-items:stretch;justify-content:space-between;margin-bottom:8px}
+.bagq{flex:none;width:262px;max-width:100%;min-width:0;padding:9px 12px;border-radius:10px;font-size:13px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
 .fsw:fullscreen .bagbar{position:sticky;top:0;z-index:5;background:#14120E;padding-bottom:4px}
 .fsw:-webkit-full-screen .bagbar{position:sticky;top:0;z-index:5;background:#14120E;padding-bottom:4px}
 .fsw.fakefs .bagbar{position:sticky;top:0;z-index:5;background:#14120E;padding-bottom:4px}
-.fsw:fullscreen .bagbar .fsx{position:static;margin:0;flex:none;white-space:nowrap;padding:12px 14px}
-.fsw:-webkit-full-screen .bagbar .fsx{position:static;margin:0;flex:none;white-space:nowrap;padding:12px 14px}
-.fsw.fakefs .bagbar .fsx{position:static;margin:0;flex:none;white-space:nowrap;padding:12px 14px}
+.fsw:fullscreen .bagbar .fsx{position:static;margin:0!important;flex:none;white-space:nowrap}
+.fsw:-webkit-full-screen .bagbar .fsx{position:static;margin:0!important;flex:none;white-space:nowrap}
+.fsw.fakefs .bagbar .fsx{position:static;margin:0!important;flex:none;white-space:nowrap}
 .tctl{display:flex;gap:8px;align-items:center}
 .tctl select{padding:8px;font-size:12px;border-radius:10px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
 .dots{color:var(--mut);font-size:22px;line-height:1;padding:6px 10px;cursor:pointer;user-select:none}
@@ -232,8 +234,8 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
 
   <div id="dash" class="screen">
     <div class="dhead">
-      <button class="btn ghost" onclick="show('home');render()">← Back</button>
-      <button class="btn ghost" id="dRef" onclick="refreshDash()">⟳ Refresh</button>
+      <button class="btn ghost mini" onclick="show('home');render()">← Back</button>
+      <button class="btn ghost mini" id="dRef" onclick="refreshDash()">⟳ Refresh</button>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 12px"><span class="sub" id="dUpd"></span><span class="dots" onclick="openInfo('dashboard',1)">⋮</span></div>
     <div id="tbMine" style="display:none"><div class="tbar" style="justify-content:flex-end"><button class="btn ghost mini" onclick="downloadReport('mine')">⬇ Image</button></div><div class="tview"><button class="btn ghost mini" onclick="enterFs('fsMine')">⛶ View</button></div></div>
@@ -647,6 +649,12 @@ function openDash() {
 }
 function refreshDash() {
   if (!navigator.onLine) { alert("Internet connection is needed to refresh."); return; }
+  if (S.dMode === "admin" && S.adm) {   // Bag Status / Attendance / Leave reload their own list
+    const k = S.adm.rpt;
+    if (k === "bag") return fetchBag();
+    if (k === "att") return loadAdminAtt("ha");
+    if (k === "leave") return loadAdminLeave("hl");
+  }
   fetchDash(true);
   if (S.dMode === "admin" && S.adm && S.adm.sel) fetchAdminDash(true);
 }
@@ -1115,14 +1123,14 @@ function renderAdminDash(d) {
   (d.users || []).forEach(u => { (groups[u.g] = groups[u.g] || []).push(u); });
   const SEL = "width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)";
   $("dBody").innerHTML =
-    '<div class="hubbar"><button class="btn ghost" id="hubBtn" onclick="hubToggle()"></button></div>' +
+    '<div class="hubbar"><button class="btn ghost mini" id="hubBtn" onclick="hubToggle()"></button></div>' +
     '<div class="hubwrap">' +
     '<div id="hubSlide" class="hubslide"><div class="hubh"><span>REPORTS</span><button onclick="hubToggle(false)" aria-label="Close list">«</button></div>' +
       HUB.map(x => '<button class="hubi" data-k="' + x[0] + '" onclick="hubPick(\'' + x[0] + '\')">' + x[1] + "</button>").join("") + "</div>" +
 
     /* Office Staff / Sales Man */
     '<div id="paneOv">' +
-      '<div class="tbar"><span class="sub" id="ovLabel" style="font-size:12px;flex:1;min-width:0"></span><div class="tctl">' +
+      '<div class="tbar" style="justify-content:flex-end"><div class="tctl">' +
         '<select id="ovMonth" onchange="ovMonth(this.value)" style="display:none">' + monthOptions(A.month) + "</select>" +
         '<button class="btn ghost mini" onclick="downloadReport(\'ov\')">⬇ Image</button></div></div>' +
       '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsOv\')">⛶ View</button></div>' +
@@ -1142,10 +1150,9 @@ function renderAdminDash(d) {
 
     /* Bag Status */
     '<div id="paneBag" style="display:none">' +
-      '<div class="tbar"><span class="sub" id="bagUpd" style="font-size:12px;flex:1;min-width:0"></span><div class="tctl"><button class="btn ghost mini" onclick="fetchBag()">⟳ Refresh</button></div></div>' +
       '<div class="tview"><button class="btn ghost mini" onclick="enterFs(\'fsBag\')">⛶ View</button></div>' +
       '<div id="fsBag" class="fsw"><div class="bagbar">' +
-        '<input id="bagQ" class="bagq" type="search" inputmode="search" autocomplete="off" placeholder="Search Shipper or Contract No…" value="' + esc(A.bagQ || "") + '" oninput="bagSearch()">' +
+        '<input id="bagQ" class="bagq" type="search" inputmode="search" autocomplete="off" placeholder="Search by Shipper or Contract No" value="' + esc(A.bagQ || "") + '" oninput="bagSearch()">' +
         '<button class="btn ghost fsx" onclick="exitFs()">✕ Exit full screen</button></div>' +
         '<div class="sub" id="bagCount" style="font-size:12px;margin-bottom:8px"></div><div id="bagBox"></div></div>' +
     "</div>" +
@@ -1156,7 +1163,7 @@ function renderAdminDash(d) {
       '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px">' +
         '<div style="flex:1;min-width:120px"><label>From</label><input type="date" id="haFrom" style="margin:0"></div>' +
         '<div style="flex:1;min-width:120px"><label>To</label><input type="date" id="haTo" style="margin:0"></div>' +
-        '<button class="btn" style="width:auto;padding:13px 18px;font-size:14px" onclick="loadAdminAtt(\'ha\')">Show</button></div>' +
+        '<button class="btn mini" onclick="loadAdminAtt(\'ha\')">Show</button></div>' +
       '<div class="sub" id="haSum" style="margin:0 0 10px"></div><div id="haBody"></div>' +
     "</div>" +
 
@@ -1165,7 +1172,7 @@ function renderAdminDash(d) {
       '<div class="dtitle" style="margin-top:0">LEAVE REQUESTS · ALL USERS</div>' +
       '<select id="hlFilter" onchange="renderAdminLeave(\'hl\')" style="' + SEL + ';margin-bottom:10px">' +
         '<option value="">All status</option><option value="pend">Pending</option><option value="yes">Approved</option><option value="no">Not Approved</option><option value="can">Cancel</option><option value="lop">LOP</option></select>' +
-      '<div class="tbar"><span class="sub" id="hlSum" style="flex:1;min-width:0"></span><div class="tctl"><button class="btn ghost mini" onclick="loadAdminLeave(\'hl\')">⟳ Refresh</button></div></div>' +
+      '<div class="sub" id="hlSum" style="margin:0 0 10px"></div>' +
       '<div id="hlBody"></div>' +
     "</div>" +
     "</div>";
@@ -1174,6 +1181,16 @@ function renderAdminDash(d) {
   hubShow();
 }
 
+/* the single info line above the report: when the data was updated (+ what the chart shows) */
+function hubInfo() {
+  const A = S.adm, el = $("dUpd");
+  if (!A || !el || S.dMode !== "admin") return;
+  const t = ts => ts ? "Updated: " + new Date(ts).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const parts = [A.rpt === "bag" ? t(S.bag && S.bag.at) : t(S.dash && S.dash.fetchedAt)];
+  if (A.rpt === "o") parts.push((S.dash && S.dash.office && S.dash.office.label) || "");
+  if (A.rpt === "s") parts.push("Ton wise sale");
+  el.textContent = parts.filter(Boolean).join(" · ");
+}
 function hubToggle(open) { const A = S.adm; A.hubOpen = open === undefined ? !A.hubOpen : !!open; hubSync(); }
 function hubSync() {
   const A = S.adm, s = $("hubSlide");
@@ -1197,7 +1214,7 @@ function hubShow() {
   $("paneBag").style.display = A.rpt === "bag" ? "" : "none";
   $("paneAtt").style.display = A.rpt === "att" ? "" : "none";
   $("paneLeave").style.display = A.rpt === "leave" ? "" : "none";
-  hubSync();
+  hubSync(); hubInfo();
   if (ov) { $("ovMonth").style.display = A.rpt === "s" ? "" : "none"; renderOverview(); }
   else if (A.rpt === "bag") { renderBag(); if (!S.bag || Date.now() - (S.bag.at || 0) > 600000) fetchBag(); }
   else if (A.rpt === "att") { $("haFrom").value = todayStr(); $("haTo").value = todayStr(); loadAdminAtt("ha"); }   // always starts with today
@@ -1215,7 +1232,6 @@ function renderOverview() {
   const A = S.adm, box = $("admOv"), part = overviewPart();
   if (!box) return;
   const note = t => { box.innerHTML = '<div class="card sub" style="text-align:center">' + t + "</div>"; };
-  $("ovLabel").textContent = A.tab === "o" ? ((S.dash.office && S.dash.office.label) || "") : "Ton wise sale";
   if (!part) {
     if (A.monErr) return note(esc(A.monErr));
     note("Loading…"); fetchAdminMonth(A.month); return;
@@ -1320,10 +1336,11 @@ function bagMore() { S.adm.bagLimit = (S.adm.bagLimit || BAG_PAGE) + BAG_PAGE; r
 function renderBag() {
   const A = S.adm, box = $("bagBox");
   if (!A || !box) return;
-  const cnt = $("bagCount"), upd = $("bagUpd"), B = S.bag;
+  const cnt = $("bagCount"), B = S.bag;
+  hubInfo();
   if (!B) {
     box.innerHTML = '<div class="card sub" style="text-align:center">' + (S.bagBusy ? "Loading…" : (S.bagErr || "No data yet. Tap Refresh.")) + "</div>";
-    cnt.textContent = ""; upd.textContent = S.bagBusy ? "Loading…" : ""; return;
+    cnt.textContent = S.bagBusy ? "Loading…" : ""; return;
   }
   if (!B._k) B._k = B.rows.map(r => bagNorm(r[B.sc]) + "|" + bagNorm(r[B.cc]));   // what the search looks at: Shipper and Contract No
   // every typed word must be found (spaces ignored), so "jbbrm 85" or "oasis/2130" both work
@@ -1331,7 +1348,6 @@ function renderBag() {
   const hit = [];
   B._k.forEach((k, i) => { if (q.every(t => k.indexOf(t) >= 0)) hit.push(i); });
   const show = hit.slice(0, A.bagLimit || BAG_PAGE);
-  upd.textContent = S.bagBusy ? "Loading…" : "Updated " + new Date(B.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   cnt.textContent = q.length ? hit.length + " of " + B.rows.length + " contracts match" : B.rows.length + " contracts";
   if (!hit.length) { box.innerHTML = '<div class="card sub" style="text-align:center">No contract found.</div>'; return; }
   const nw = B.headers.map(t => /date|qty/i.test(t)), st = B.headers.map(t => /status/i.test(t));
