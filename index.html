@@ -146,6 +146,9 @@ input[type=date]{color-scheme:dark}
 .fsw.fakefs .bagt th.c1,.fsw.fakefs .bagt th.c2{z-index:3}
 .bagt td.nw{white-space:nowrap}
 .bagt td.dl{color:#8FDB9C;font-weight:700}
+.st.ext{background:#2B5C8A;color:#fff}
+.mvsheet{display:none;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.78);overflow:auto;-webkit-overflow-scrolling:touch}
+.mvbox{max-width:460px;margin:24px auto;padding:18px;background:#1C1913;border:1px solid rgba(240,180,41,.3);border-radius:16px}
 .hubbar{margin:0 0 10px}
 .hubbar .btn{color:var(--gold);border-color:rgba(240,180,41,.4)}
 .hubwrap{position:relative;min-height:360px;overflow:hidden}
@@ -220,7 +223,7 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
     <div class="grid">
       <button class="tile" id="tAtt" onclick="openAtt()"><span>🕒</span>Attendance</button>
       <div class="tile off"><span>📝</span>Order</div>
-      <div class="tile off"><span>🗺️</span>Market Visit</div>
+      <button class="tile" id="tMv" onclick="openMv()"><span>🗺️</span>Market Visit</button>
       <div class="tile off"><span>🧾</span>Expense</div>
       <div class="tile off"><span>📋</span>My Orders</div>
       <button class="tile" id="tLeave" onclick="openLeave()"><span>🗓️</span>Leave</button>
@@ -291,7 +294,7 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
       <div class="big" id="attTime">--:--</div>
     </div>
     <div style="text-align:center;margin-bottom:16px">
-      <button type="button" class="cap" id="camLbl" onclick="takePhoto()">📷 Take photo</button>
+      <button type="button" class="cap" id="camLbl" onclick="S.camFor='att';takePhoto()">📷 Take photo</button>
       <input id="cam" type="file" accept="image/*" capture="user" hidden onchange="onPhoto(event)">
       <br><img id="prev" alt="">
     </div>
@@ -304,11 +307,23 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
     <div class="msg" id="attMsg"></div>
   </div>
 
+  <div id="mv" class="screen">
+    <div class="dhead">
+      <button class="btn ghost mini" onclick="show('home');render()">← Back</button>
+      <button class="btn ghost mini" id="mvRef" onclick="mvRefresh()">⟳ Refresh</button>
+      <span class="dots" onclick="openInfo('mv',1)">⋮</span>
+    </div>
+    <div id="mvBody"></div>
+  </div>
+
   <div class="small" id="foot" style="margin-top:28px">Jay Baba Group · Internal Use Only</div>
 </div>
 
 <div id="infoMenu"><div onclick="openInfo('howto')">❓ How to Use</div><div onclick="openInfo('benefits')">✨ Benefits</div><div onclick="openInfo('about')">ℹ️ About</div></div>
 <div id="infoPanel"><div class="ih"><h3 id="infoTitle"></h3><span class="dots" onclick="closeInfo()">✕</span></div><div id="infoBody"></div></div>
+
+<div id="mvSheet" class="mvsheet"><div class="mvbox" id="mvSheetBody"></div></div>
+<datalist id="mvPlaces"></datalist>
 
 <div id="camBox" style="display:none;position:fixed;inset:0;z-index:50;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:16px">
   <video id="camVideo" playsinline muted style="width:100%;max-height:70vh;object-fit:contain;transform:scaleX(-1)"></video>
@@ -367,7 +382,7 @@ const wipeAll = () => dbp.then(db => new Promise(res => {
 /* ===== SCREEN HELPERS ===== */
 function show(id) {
   document.querySelectorAll(".screen").forEach(e => e.classList.toggle("on", e.id === id));
-  $("appBox").classList.toggle("top", id === "dash" || id === "leave" || id === "assam" || id === "aatt" || id === "aleave");
+  $("appBox").classList.toggle("top", id === "dash" || id === "leave" || id === "assam" || id === "mv" || id === "aatt" || id === "aleave");
   if (id === "home" || id === "att") localStorage.setItem("scr", id);
 }
 
@@ -411,6 +426,7 @@ async function render() {
   $("tAtt").classList.toggle("off", !(pf.attendanceAccess || pf.isAdmin));
   $("tLeave").classList.toggle("off", pf.leaveAccess === false && !pf.isAdmin);
   $("bAssam").classList.toggle("dis", !pf.assamAccess);
+  $("tMv").classList.toggle("off", !pf.mvAccess);
 
   let t = "", warn = false;
   if (S.needLogin) { t = "🔒 Session ended. Tap here to login again — your saved entries are safe."; warn = true; }
@@ -444,6 +460,7 @@ async function doLogin() {
     await kvSet("wipe", false); await kvSet("lastOnline", Date.now()); S.needLogin = false; S.err = ""; $("p").value = "";
     if (r.details) { S.details = r.details; await kvSet("details", r.details); }
     S.bag = null; await kvSet("bag", null);   // never show a previous user's report
+    S.mv = null; await kvSet("mv", null);
     S.dash = null; await kvSet("dash", null);   // never show a previous user's dashboard
     S.leaves = null; await kvSet("leaves", null);
     S.assam = null; await kvSet("assam", null); S.adm = null; S.pw = null; S.dMode = "mine";
@@ -469,18 +486,20 @@ async function sync() {
       await kvSet("snap", r.attendance); await kvSet("lastOnline", Date.now());
       if (r.leaves) { S.leaves = r.leaves; await kvSet("leaves", r.leaves); }
       if (r.assam) { S.assam = r.assam; await kvSet("assam", r.assam); }
+      if (r.mv) { const m = mvS(); m.data = Object.assign({}, m.data, r.mv); await kvSet("mv", m.data); }
       S.needLogin = false;
       const bad = r.results.find(x => !x.ok); S.err = bad ? bad.message : "";
     } else S.err = r.message || "";
   } catch (e) { /* weak net: entries stay on the phone, retried automatically */ }
   S.busy = false;
   await afterSync(); render();
+  if (S.mv && $("mv").classList.contains("on")) renderMv();
 }
 
 /* Clear the phone only when nothing is left waiting */
 async function afterSync() {
   if ((await outAll()).length === 0 && (await kvGet("wipe"))) {
-    await wipeAll(); S.session = null; S.details = null; S.bag = null; S.dash = null; S.leaves = null; S.assam = null; S.adm = null; S.err = "";
+    await wipeAll(); S.session = null; S.details = null; S.bag = null; S.mv = null; S.dash = null; S.leaves = null; S.assam = null; S.adm = null; S.err = "";
     $("pill").className = "pill"; show("login");
   }
 }
@@ -548,6 +567,7 @@ function onPhoto(ev) {
       S.photo = c.toDataURL("image/jpeg", 0.65);
       $("prev").src = S.photo; $("prev").style.display = "block";
       S.proc = false; render();
+      if (S.camFor === "mv") mvPhotoDone();
     };
     img.src = e.target.result;
   };
@@ -579,7 +599,7 @@ function togglePw() { const p = $("p"), b = $("pwBtn"), h = p.type === "password
 
 async function maybeRefresh(force) {
   if (S.busy || !S.session || !navigator.onLine) return;
-  if (!force && S.details && Date.now() - ((await kvGet("lastRefresh")) || 0) < 3600000) return;   // refreshes at once if the help texts are not on the phone yet
+  if (!force && S.details && S.session.profile.mvAccess !== undefined && Date.now() - ((await kvGet("lastRefresh")) || 0) < 3600000) return;   // refreshes at once if the help texts are not on the phone yet
   S.busy = true;
   let refreshed = false;
   try {
@@ -594,7 +614,7 @@ async function maybeRefresh(force) {
     }
   } catch (e) { /* no net: keep working from the phone */ }
   S.busy = false; render();
-  if (refreshed) { fetchDash(); fetchLeaves(); fetchAssam(); }   // dashboard and leave statuses refresh together with the hourly refresh
+  if (refreshed) { fetchDash(); fetchLeaves(); fetchAssam(); fetchMv(); }   // dashboard and leave statuses refresh together with the hourly refresh
 }
 
 async function checkGate() {
@@ -615,15 +635,16 @@ async function retryGate() {
 
 /* ===== IN-PAGE CAMERA: the page never leaves the screen, so low-memory phones do not reload it ===== */
 let camStream = null;
+function camFile() { $("cam").setAttribute("capture", S.camFor === "mv" ? "environment" : "user"); $("cam").click(); }
 async function takePhoto() {
   localStorage.setItem("camAt", Date.now());
   logEvt("camera open");
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return $("cam").click();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFile();
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 } }, audio: false });
-    const v = $("camVideo"); v.srcObject = camStream; await v.play();
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.camFor === "mv" ? "environment" : "user", width: { ideal: 1280 } }, audio: false });
+    const v = $("camVideo"); v.style.transform = S.camFor === "mv" ? "none" : "scaleX(-1)"; v.srcObject = camStream; await v.play();
     $("camBox").style.display = "flex";
-  } catch (e) { logEvt("camera blocked: " + (e && e.name)); closeCam(true); $("cam").click(); }   // camera blocked or not supported: use the phone's camera app instead
+  } catch (e) { logEvt("camera blocked: " + (e && e.name)); closeCam(true); camFile(); }   // camera blocked or not supported: use the phone's camera app instead
 }
 function snap() {
   const v = $("camVideo");
@@ -634,6 +655,7 @@ function snap() {
   S.photo = c.toDataURL("image/jpeg", 0.65);
   $("prev").src = S.photo; $("prev").style.display = "block";
   closeCam(); render();
+  if (S.camFor === "mv") mvPhotoDone();
 }
 function closeCam(keepMark) {
   if (camStream) camStream.getTracks().forEach(t => t.stop());
@@ -1361,6 +1383,248 @@ function renderBag() {
   box.innerHTML = html;
 }
 
+/* ===== MARKET VISIT ===== */
+const mvS = () => S.mv || (S.mv = { data: null, other: null, pin: null, pinOpen: false, view: "today", tab: "visit", draft: [], mode: "", row: null, msg: "", busy: false, sub: false, coords: null, locT: 0 });
+const mvRulesNow = () => { const pf = (S.session && S.session.profile) || {}; return { loc: pf.mvLoc !== false, photo: pf.mvPhoto !== false }; };
+
+function openMv() {
+  if (!S.session.profile.mvAccess) return;
+  const m = mvS(); m.pin = null; m.other = null; m.pinOpen = false; m.msg = "";
+  show("mv"); renderMv(); fetchMv();
+}
+function mvRefresh() { if (!navigator.onLine) { alert("Internet connection is needed to refresh."); return; } fetchMv(); }
+
+async function fetchMv() {
+  const m = mvS();
+  if (m.busy || !S.session || !S.session.profile.mvAccess || !navigator.onLine) return;
+  m.busy = true;
+  const b = $("mvRef"); if (b) b.textContent = "Loading…";
+  try {
+    const r = await api({ action: "mvList", token: S.session.token, pin: m.pin || undefined });
+    if (r.auth === false) S.needLogin = true;
+    else if (!r.ok) { m.msg = r.message || "Something went wrong."; if (m.pin) { m.pin = null; m.other = null; } }
+    else if (m.pin) { m.other = r; m.pinOpen = false; m.msg = ""; }
+    else {
+      m.data = Object.assign({}, m.data, r); m.msg = "";
+      S.session.profile.mvLoc = r.rules.loc; S.session.profile.mvPhoto = r.rules.photo;
+      await kvSet("session", S.session); await kvSet("mv", m.data);
+    }
+  } catch (e) { /* weak net: the list on the phone stays */ }
+  m.busy = false;
+  const b2 = $("mvRef"); if (b2) b2.textContent = "⟳ Refresh";
+  if ($("mv").classList.contains("on")) renderMv();
+}
+
+/* the list = what the server has + entries still waiting on the phone */
+async function mvRowsNow() {
+  const m = mvS();
+  if (m.pin) return ((m.other && m.other.rows) || []).map(r => Object.assign({}, r));
+  const rows = (((m.data && m.data.rows) || []).map(r => Object.assign({}, r)));
+  (await outAll()).filter(o => /^mv/.test(o.type)).forEach(o => {
+    if (o.type === "mvplan") (o.rows || []).forEach((x, i) => {
+      const id = o.entryId + "#" + i;
+      if (!rows.some(r => r.id === id)) rows.push({ id: id, slNo: "", date: x.date, place: x.place, loc: x.link || "", photo: "", status: "Planned", reason: "", pending: true });
+    });
+    else if (o.type === "mvvisit") { const r = rows.find(z => z.id === o.rowId); if (r && r.status === "Planned") { r.status = "Visited"; r.place = o.place; r.reason = o.reason || ""; r.pending = true; } }
+    else if (o.type === "mvextra" && !rows.some(r => r.id === o.entryId)) rows.push({ id: o.entryId, slNo: "", date: dayKey(o.ts), place: o.place, loc: "", photo: "", status: "Extra", reason: "", pending: true });
+  });
+  rows.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.slNo) || 9999) - (Number(b.slNo) || 9999));
+  return rows;
+}
+function mvFilter(rows, view) {
+  const t = todayStr();
+  if (view === "today") return rows.filter(r => r.date === t);
+  if (view === "week") {
+    const d = new Date(), dow = d.getDay(), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (dow === 0 ? -6 : 1 - dow)), sat = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 5);
+    const a = mon.toLocaleDateString("en-CA"), b = sat.toLocaleDateString("en-CA");
+    return rows.filter(r => r.date >= a && r.date <= b);
+  }
+  return rows.filter(r => r.date.slice(0, 7) === t.slice(0, 7));
+}
+
+function mvCard(r, own) {
+  const cls = r.status === "Visited" ? "yes" : r.status === "Extra" ? "ext" : "pend";
+  const loc = /^https:\/\//i.test(r.loc) ? aLink(r.loc, "📍 Location") : (r.loc ? "📍 " + esc(r.loc) : "");
+  const ph = /^https:\/\//i.test(r.photo) ? aLink(r.photo, "📷 Photo") : "";
+  const canVisit = own && r.status === "Planned" && r.date === todayStr() && !r.pending;
+  return '<div class="card" style="padding:12px 14px;margin-bottom:10px">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mut)"><span>' + (r.slNo !== "" && r.slNo != null ? "#" + esc(r.slNo) + " · " : "") + esc(r.date) + '</span><span class="st ' + cls + '">' + esc(r.status) + "</span></div>" +
+    '<div style="font-weight:700;margin:6px 0 4px">' + esc(r.place) + "</div>" +
+    (r.reason ? '<div class="sub" style="font-size:12px">Changed: ' + esc(r.reason) + "</div>" : "") +
+    (loc || ph ? '<div class="aal" style="margin-top:6px">' + loc + ph + "</div>" : "") +
+    (r.pending ? '<div class="sub" style="font-size:12px;margin-top:6px;color:#F0B429">⏳ Waiting to upload</div>' : "") +
+    (canVisit ? '<button class="btn mini" style="margin-top:10px" onclick="mvOpenVisit(\'' + esc(r.id) + '\')">Mark visit</button>' : "") +
+    "</div>";
+}
+
+async function renderMv() {
+  const m = mvS(), body = $("mvBody");
+  if (!body) return;
+  const rows = await mvRowsNow(), own = !m.pin, tgt = m.pin && m.other && m.other.target;
+  let h = '<div class="dtitle" style="margin-top:4px">MARKET VISIT</div>';
+  if (tgt) h += '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><span style="font-size:13px">Viewing: <b>' + esc(tgt.name) + '</b></span><button class="btn ghost mini" onclick="mvPinExit()">✕ Exit</button></div>';
+  else if (m.pinOpen) h += '<div style="display:flex;gap:8px;margin-bottom:12px"><input id="mvPinIn" type="password" inputmode="numeric" maxlength="4" placeholder="4 digit M-PIN" autocomplete="off" style="margin:0;flex:1"><button class="btn mini" onclick="mvPinGo()">Open</button><button class="btn ghost mini" onclick="mvPinCancel()">Cancel</button></div>';
+  else h += '<div style="margin-bottom:12px"><button class="btn ghost mini" onclick="mvPinOpen()">🔑 M-PIN</button></div>';
+  h += '<div style="display:flex;gap:8px;margin-bottom:14px">' +
+    '<button class="btn ghost mini' + (m.tab === "visit" ? " on" : "") + '" style="flex:1" onclick="mvTab(\'visit\')">Sales Visit</button>' +
+    '<button class="btn ghost mini' + (m.tab === "exp" ? " on" : "") + '" style="flex:1" onclick="mvTab(\'exp\')">Expense</button></div>';
+  if (m.msg) h += '<div class="msg" style="margin-bottom:10px">' + esc(m.msg) + "</div>";
+  if (m.tab === "exp") h += infoCard("Expense will be available here soon.");
+  else if (m.pin && !m.other) h += infoCard("Loading…");
+  else {
+    h += '<div style="display:flex;gap:8px;margin-bottom:12px">' + [["today", "Today"], ["week", "This Week"], ["month", "This Month"]].map(x =>
+      '<button class="btn ghost mini' + (m.view === x[0] ? " on" : "") + '" style="flex:1" onclick="mvView(\'' + x[0] + '\')">' + x[1] + "</button>").join("") + "</div>";
+    h += '<div style="display:flex;gap:8px;margin-bottom:14px"><button class="btn mini" style="flex:1" onclick="mvOpenPlan()">＋ Plan visits</button>' + (own ? '<button class="btn mini" style="flex:1" onclick="mvOpenExtra()">＋ Extra visit</button>' : "") + "</div>";
+    const list = mvFilter(rows, m.view);
+    h += list.length ? list.map(r => mvCard(r, own)).join("") : infoCard("No visits in this list.");
+  }
+  body.innerHTML = h;
+}
+function mvTab(t) { mvS().tab = t; renderMv(); }
+function mvView(v) { mvS().view = v; renderMv(); }
+
+/* M-PIN: open another employee's list (internet needed, 5 wrong tries lock it for 10 minutes) */
+function mvPinOpen() {
+  if (!navigator.onLine) { alert("Internet connection is needed to use an M-PIN."); return; }
+  const m = mvS(); m.pinOpen = true; m.msg = "";
+  renderMv().then(() => { const i = $("mvPinIn"); if (i) i.focus(); });
+}
+function mvPinCancel() { const m = mvS(); m.pinOpen = false; m.msg = ""; renderMv(); }
+function mvPinGo() {
+  const m = mvS(), v = ($("mvPinIn").value || "").trim();
+  if (!/^\d{4}$/.test(v)) { m.msg = "Enter the 4 digit PIN."; renderMv(); return; }
+  m.pin = v; m.msg = ""; fetchMv();
+}
+function mvPinExit() { const m = mvS(); m.pin = null; m.other = null; m.msg = ""; renderMv(); }
+
+/* bottom form (plan / visit / extra) */
+function mvSheetOpen(html) {
+  const pl = (mvS().data && mvS().data.places) || [];
+  $("mvPlaces").innerHTML = pl.map(p => '<option value="' + esc(p) + '">').join("");
+  $("mvSheetBody").innerHTML = html; $("mvSheet").style.display = "block";
+}
+function mvSheetClose() { const m = mvS(); clearTimeout(m.locT); m.mode = ""; m.sub = false; S.photo = null; $("mvSheet").style.display = "none"; }
+
+function mvOpenPlan() {
+  const m = mvS(), who = m.pin && m.other ? m.other.target.name : "";
+  m.mode = "plan"; m.draft = [];
+  mvSheetOpen('<div class="dtitle" style="margin-top:0">PLAN VISITS' + (who ? " · " + esc(who) : "") + "</div>" +
+    '<label>Date</label><input type="date" id="mvPDate" value="' + todayStr() + '">' +
+    '<label>Place name</label><input id="mvPPlace" list="mvPlaces" maxlength="120" placeholder="Party / market / area" autocomplete="off">' +
+    '<label>Location link (optional)</label><input id="mvPLink" maxlength="300" placeholder="https://maps.google.com/..." autocomplete="off">' +
+    '<button class="btn ghost mini" onclick="mvPlanAdd()">＋ Add to list</button>' +
+    '<div id="mvDraft" style="margin:14px 0"></div>' +
+    '<div class="sub" style="font-size:12px;margin-bottom:10px">Once submitted, a plan cannot be changed in the app.</div>' +
+    '<button class="btn" id="mvPSub" onclick="mvPlanSubmit()" disabled>Submit plan</button>' +
+    '<button class="btn ghost" style="margin-top:10px" onclick="mvSheetClose()">Close</button><div class="msg" id="mvSMsg"></div>');
+}
+function mvPlanAdd() {
+  const m = mvS(), msg = $("mvSMsg"), date = $("mvPDate").value, place = ($("mvPPlace").value || "").replace(/\s+/g, " ").trim(), link = ($("mvPLink").value || "").trim();
+  msg.textContent = "";
+  if (!date) { msg.textContent = "Choose the date."; return; }
+  if (place.length < 2) { msg.textContent = "Enter the place name."; return; }
+  if (link && !/^https:\/\//i.test(link)) { msg.textContent = "The location link must start with https://"; return; }
+  m.draft.push({ date: date, place: place, link: link });
+  $("mvPPlace").value = ""; $("mvPLink").value = "";
+  mvDraftRender();
+}
+function mvDraftRender() {
+  const m = mvS();
+  $("mvDraft").innerHTML = m.draft.map((r, i) => '<div class="card" style="padding:8px 12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:13px">' + esc(r.date) + " · <b>" + esc(r.place) + '</b></span><button class="btn ghost mini" onclick="mvDraftDel(' + i + ')">✕</button></div>').join("");
+  $("mvPSub").disabled = !m.draft.length || m.sub;
+  $("mvPSub").textContent = m.draft.length ? "Submit plan (" + m.draft.length + ")" : "Submit plan";
+}
+function mvDraftDel(i) { mvS().draft.splice(i, 1); mvDraftRender(); }
+async function mvPlanSubmit() {
+  const m = mvS();
+  if (!m.draft.length || m.sub) return;
+  m.sub = true; $("mvPSub").disabled = true;
+  if (m.pin) {   // plan for someone else: saved straight away, so internet is needed
+    if (!navigator.onLine) { $("mvSMsg").textContent = "Internet connection is needed to add a plan for someone else."; m.sub = false; mvDraftRender(); return; }
+    try {
+      const r = await api({ action: "mvPlanFor", token: S.session.token, pin: m.pin, rows: m.draft });
+      if (r.auth === false) { S.needLogin = true; m.sub = false; return; }
+      if (!r.ok) { $("mvSMsg").textContent = r.message || "Something went wrong."; m.sub = false; mvDraftRender(); return; }
+      m.other = r;
+    } catch (e) { $("mvSMsg").textContent = "Network problem. Please try again."; m.sub = false; mvDraftRender(); return; }
+  } else {
+    await outPut({ opId: crypto.randomUUID(), type: "mvplan", entryId: crypto.randomUUID(), ts: Date.now(), rows: m.draft });
+    bgSync();
+  }
+  mvSheetClose(); await renderMv();
+  if (!m.pin) sync();
+}
+
+/* visit / extra visit: location and photo as required for this person (Market Visit tab, columns O:Q) */
+const mvManOk = () => { const b = $("mvManLoc"); return !!b && b.style.display === "block" && ($("mvManIn").value || "").replace(/\s+/g, " ").trim().length >= 3; };
+function mvFormHtml(kind, row) {
+  const rules = mvRulesNow(), planned = row ? row.place : "";
+  return '<div class="dtitle" style="margin-top:0">' + (kind === "visit" ? "MARK VISIT" : "EXTRA VISIT") + "</div>" +
+    (kind === "visit" ? '<div class="sub" style="margin-bottom:10px">Planned: <b>' + esc(planned) + "</b></div>" : "") +
+    '<label>Place name</label><input id="mvVPlace" list="mvPlaces" maxlength="120" autocomplete="off" value="' + esc(planned) + '" oninput="mvCheck()">' +
+    (kind === "visit" ? '<div id="mvReasonBox" style="display:none"><label>Reason for changing the place</label><input id="mvVReason" maxlength="200" placeholder="Why is the place different?" autocomplete="off" oninput="mvCheck()"></div>' : "") +
+    '<div style="text-align:center;margin:4px 0 14px"><button type="button" class="cap" onclick="S.camFor=\'mv\';takePhoto()">📷 ' + (rules.photo ? "Take photo" : "Take photo (optional)") + '</button><br><img id="mvPrev" alt="" style="display:none;max-width:60%;border-radius:10px;margin-top:10px"></div>' +
+    '<div id="mvManLoc" style="display:none;margin-bottom:12px"><div class="sub" style="color:#F0B429;text-align:center;margin-bottom:8px">Unable to take location, kindly type manually</div><input id="mvManIn" type="text" maxlength="80" placeholder="Type your area / place name" autocomplete="off" oninput="mvCheck()" style="margin-bottom:0"></div>' +
+    '<button class="btn" id="mvVSub" onclick="mvVisitSubmit()" disabled>' + (kind === "visit" ? "Save visit" : "Save extra visit") + "</button>" +
+    '<div class="sub" id="mvGps" style="text-align:center;margin-top:12px">' + (rules.loc ? "Finding your location…" : "") + "</div>" +
+    '<button class="btn ghost" style="margin-top:10px" onclick="mvSheetClose()">Close</button><div class="msg" id="mvSMsg"></div>';
+}
+async function mvOpenVisit(id) {
+  const m = mvS(), row = (await mvRowsNow()).find(r => r.id === id);
+  if (!row || m.pin) return;
+  m.mode = "visit"; m.row = row; m.coords = null; m.sub = false; S.photo = null; S.camFor = "mv";
+  mvSheetOpen(mvFormHtml("visit", row)); mvLocStart(); mvCheck();
+}
+function mvOpenExtra() {
+  const m = mvS();
+  if (m.pin) return;
+  m.mode = "extra"; m.row = null; m.coords = null; m.sub = false; S.photo = null; S.camFor = "mv";
+  mvSheetOpen(mvFormHtml("extra", null)); mvLocStart(); mvCheck();
+}
+function mvLocStart() {
+  const m = mvS(), rules = mvRulesNow();
+  clearTimeout(m.locT); m.coords = null;
+  const gps = () => $("mvGps");
+  const showMan = () => { if (!m.coords && rules.loc && $("mvManLoc")) { $("mvManLoc").style.display = "block"; mvCheck(); } };
+  if (!navigator.geolocation) { if (gps()) gps().textContent = "This phone does not support location."; showMan(); return; }
+  const ok = pos => { clearTimeout(m.locT); m.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }; if (gps()) gps().textContent = "Location ready ✓"; if ($("mvManLoc")) { $("mvManLoc").style.display = "none"; $("mvManIn").value = ""; } mvCheck(); };
+  // first 30 seconds: automatic, exactly like Attendance; after that the person can type the area
+  m.locT = setTimeout(() => { if (!m.coords && rules.loc) { if (gps()) gps().textContent = "Location not found."; showMan(); } }, 30000);
+  navigator.geolocation.getCurrentPosition(ok, () => {}, { enableHighAccuracy: false, timeout: 4000, maximumAge: 300000 });
+  navigator.geolocation.getCurrentPosition(ok, err => {
+    if (m.coords) return;
+    if (gps() && rules.loc) gps().textContent = err && err.code === 1 ? "Location permission is off. Please allow location for this app." : "Location not found.";
+    if (err && err.code === 3) showMan();
+  }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
+}
+function mvPhotoDone() { const p = $("mvPrev"); if (p && S.photo) { p.src = S.photo; p.style.display = "block"; } mvCheck(); }
+function mvCheck() {
+  const m = mvS(), b = $("mvVSub");
+  if (!b || (m.mode !== "visit" && m.mode !== "extra")) return;
+  const rules = mvRulesNow(), place = ($("mvVPlace").value || "").replace(/\s+/g, " ").trim();
+  let ok = place.length >= 2;
+  if (m.mode === "visit") {
+    const changed = place.toLowerCase() !== String(m.row.place).trim().toLowerCase();
+    $("mvReasonBox").style.display = changed ? "" : "none";
+    if (changed && ($("mvVReason").value || "").trim().length < 3) ok = false;
+  }
+  if (rules.photo && !S.photo) ok = false;
+  if (rules.loc && !m.coords && !mvManOk()) ok = false;
+  b.disabled = !ok || m.sub;
+}
+async function mvVisitSubmit() {
+  const m = mvS();
+  if (m.sub || $("mvVSub").disabled) return;
+  m.sub = true; $("mvVSub").disabled = true;
+  const place = ($("mvVPlace").value || "").replace(/\s+/g, " ").trim(), man = !m.coords && mvManOk() ? ($("mvManIn").value || "").replace(/\s+/g, " ").trim() : "";
+  const base = { opId: crypto.randomUUID(), entryId: crypto.randomUUID(), ts: Date.now(), place: place, lat: m.coords ? m.coords.lat : null, lng: m.coords ? m.coords.lng : null, manualLoc: man, photo: S.photo || "" };
+  const op = m.mode === "visit" ? Object.assign(base, { type: "mvvisit", rowId: m.row.id, reason: ($("mvVReason").value || "").replace(/\s+/g, " ").trim() }) : Object.assign(base, { type: "mvextra" });
+  await outPut(op);   // saved on the phone first, uploads when there is net
+  bgSync();
+  mvSheetClose(); await renderMv();
+  sync();
+}
+
 /* ===== FULL SCREEN (phones turn to landscape; on a computer it simply fills the screen) ===== */
 const inFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || !!document.querySelector(".fsw.fakefs");
 
@@ -1627,7 +1891,7 @@ function bgSync() {
 /* ===== HELP / ABOUT (⋮ menus) ===== */
 /* The ⋮ help texts, leave types and small settings are NOT in this file. They come from the Sheet after login
    (login / refresh answer), are kept on the phone and removed again at Sign out. */
-const TAB_KEY = { attendance: "help_attendance", leave: "help_leave", dashboard: "help_dashboard", aatt: "help_admin_attendance", aleave: "help_admin_leave", assam: "help_assam" };
+const TAB_KEY = { mv: "help_market_visit", attendance: "help_attendance", leave: "help_leave", dashboard: "help_dashboard", aatt: "help_admin_attendance", aleave: "help_admin_leave", assam: "help_assam" };
 const leaveTypes = () => (S.details && S.details.leaveTypes) || [];
 const setNum = (k, d) => { const v = Number(S.details && S.details.settings && S.details.settings[k]); return v > 0 ? v : d; };
 const offDays = () => setNum("offline_days", OFFLINE_DAYS);
@@ -1666,6 +1930,7 @@ document.addEventListener("click", () => { $("infoMenu").style.display = "none";
   S.assam = (await kvGet("assam")) || null;
   S.details = (await kvGet("details")) || null;
   S.bag = (await kvGet("bag")) || null;
+  S.mv = null; { const k = await kvGet("mv"); if (k) mvS().data = k; }
   if ((await outAll()).length) bgSync();
   if (s) { S.session = s; if (await checkGate()) retryGate(); else { show("home"); render(); sync(); if (back === "att") openAtt(); } } else show("login");
   addEventListener("online", () => $("gate").classList.contains("on") ? retryGate() : sync());

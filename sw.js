@@ -1,4 +1,4 @@
-const V = "swastik-v4";
+const V = "swastik-v5";
 const FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
@@ -44,6 +44,7 @@ async function flushOutbox() {
   if (j.attendance) await idbPut(db, "kv", "snap", j.attendance);
   if (j.leaves) await idbPut(db, "kv", "leaves", j.leaves);
   if (j.assam) await idbPut(db, "kv", "assam", j.assam);
+  if (j.mv) { const old = await idbGet(db, "kv", "mv"); await idbPut(db, "kv", "mv", Object.assign({}, old || {}, j.mv)); }   // Market Visit list (keeps the saved place names)
   await idbPut(db, "kv", "lastOnline", Date.now());
   if (j.results.some(x => !x.ok && !x.drop)) throw new Error("retry");   // let the browser try again later
 }
