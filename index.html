@@ -569,7 +569,7 @@ function onPhoto(ev) {
       S.photo = c.toDataURL("image/jpeg", 0.65);
       $("prev").src = S.photo; $("prev").style.display = "block";
       S.proc = false; render();
-      if (S.camFor === "mv") mvPhotoDone();
+      if (S.camFor === "mv" || S.camFor === "exp") mvPhotoDone();
     };
     img.src = e.target.result;
   };
@@ -637,14 +637,14 @@ async function retryGate() {
 
 /* ===== IN-PAGE CAMERA: the page never leaves the screen, so low-memory phones do not reload it ===== */
 let camStream = null;
-function camFile() { $("cam").setAttribute("capture", S.camFor === "mv" ? "environment" : "user"); $("cam").click(); }
+function camFile() { $("cam").setAttribute("capture", S.camFor === "mv" || S.camFor === "exp" ? "environment" : "user"); $("cam").click(); }
 async function takePhoto() {
   localStorage.setItem("camAt", Date.now());
   logEvt("camera open");
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFile();
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.camFor === "mv" ? "environment" : "user", width: { ideal: 1280 } }, audio: false });
-    const v = $("camVideo"); v.style.transform = S.camFor === "mv" ? "none" : "scaleX(-1)"; v.srcObject = camStream; await v.play();
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.camFor === "mv" || S.camFor === "exp" ? "environment" : "user", width: { ideal: 1280 } }, audio: false });
+    const v = $("camVideo"); v.style.transform = S.camFor === "mv" || S.camFor === "exp" ? "none" : "scaleX(-1)"; v.srcObject = camStream; await v.play();
     $("camBox").style.display = "flex";
   } catch (e) { logEvt("camera blocked: " + (e && e.name)); closeCam(true); camFile(); }   // camera blocked or not supported: use the phone's camera app instead
 }
@@ -657,7 +657,7 @@ function snap() {
   S.photo = c.toDataURL("image/jpeg", 0.65);
   $("prev").src = S.photo; $("prev").style.display = "block";
   closeCam(); render();
-  if (S.camFor === "mv") mvPhotoDone();
+  if (S.camFor === "mv" || S.camFor === "exp") mvPhotoDone();
 }
 function closeCam(keepMark) {
   if (camStream) camStream.getTracks().forEach(t => t.stop());
@@ -1400,7 +1400,7 @@ async function appRefresh() {
 }
 
 /* ===== MARKET VISIT ===== */
-const mvS = () => S.mv || (S.mv = { data: null, other: null, pin: null, pinOpen: false, prev: false, tab: "visit", up: false, draft: [], mode: "", row: null, msg: "", busy: false, sub: false, coords: null, needLoc: false, blocked: "", locT: 0 });
+const mvS = () => S.mv || (S.mv = { data: null, other: null, pin: null, pinOpen: false, prev: false, tab: "visit", up: false, expPhotos: [], draft: [], mode: "", row: null, msg: "", busy: false, sub: false, coords: null, needLoc: false, blocked: "", locT: 0 });
 const mvRulesNow = () => { const pf = (S.session && S.session.profile) || {}; return { loc: pf.mvLoc !== false, photo: pf.mvPhoto !== false }; };
 
 function openMv() {
@@ -1487,15 +1487,15 @@ async function renderMv() {
   if (tgt) h += '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><span style="font-size:13px">Viewing: <b>' + esc(tgt.name) + '</b></span><button class="btn ghost mini" onclick="mvPinExit()">✕ Exit</button></div>';
   else if (m.pinOpen) h += '<div style="display:flex;gap:8px;margin-bottom:12px"><input id="mvPinIn" type="password" inputmode="numeric" maxlength="4" placeholder="4 digit M-PIN" autocomplete="off" style="margin:0;flex:1"><button class="btn mini" onclick="mvPinGo()">Open</button><button class="btn ghost mini" onclick="mvPinCancel()">Cancel</button></div>';
   if (m.msg) h += '<div class="msg" style="margin-bottom:10px">' + esc(m.msg) + "</div>";
-  if (m.tab === "exp") h += infoCard("Expense will be available here soon.");
+  if (m.tab === "exp") h += m.pin ? infoCard("Expense is not available while viewing someone else's list.") : await mvExpHtml();
   else if (m.pin && !m.other) h += infoCard("Loading…");
   else {
     // the screen shows only today's visits; earlier days of this month and coming plans open from the buttons below
     const mo = t.slice(0, 7) + "-01", bySl = (a, b) => (Number(a.slNo) || 9999) - (Number(b.slNo) || 9999);
-    const todayRows = rows.filter(r => r.date === t).sort(bySl);
-    const prevRows = rows.filter(r => r.date < t && r.date >= mo).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : bySl(a, b));
+    const todayRows = rows.filter(r => r.date === t && !r.done).sort(bySl);
+    const prevRows = rows.filter(r => r.date >= mo && r.date <= t && (r.done || r.date < t)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : bySl(a, b));
     const upRows = rows.filter(r => r.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : bySl(a, b));
-    h += todayRows.length ? todayRows.map(r => mvCard(r, own, t)).join("") : infoCard("No visit for today.");
+    h += todayRows.length ? todayRows.map(r => mvCard(r, own, t)).join("") : infoCard(rows.some(r => r.date === t && r.done) ? "All of today's visits are completed ✓<div class=\"sub\" style=\"font-size:12px;margin-top:6px\">They are in Previous visits, and their expense is in the Expense tab.</div>" : "No visit for today.");
     if (prevRows.length) h += '<div style="text-align:center;margin:6px 0 10px"><button class="btn ghost mini" onclick="mvPrev()">' + (m.prev ? "Hide previous visits" : "⏪ Previous visits") + "</button></div>" + (m.prev ? prevRows.map(r => mvCard(r, own, t)).join("") : "");
     if (upRows.length) h += '<div style="text-align:center;margin:6px 0 10px"><button class="btn ghost mini" onclick="mvUp()">' + (m.up ? "Hide upcoming plans" : "Upcoming plans (" + upRows.length + ")") + "</button></div>" + (m.up ? upRows.map(r => mvCard(r, own, t)).join("") : "");
   }
@@ -1525,7 +1525,7 @@ function mvSheetOpen(html) {
   $("mvPlaces").innerHTML = pl.map(p => '<option value="' + esc(p) + '">').join("");
   $("mvSheetBody").innerHTML = html; $("mvSheet").style.display = "block";
 }
-function mvSheetClose() { const m = mvS(); clearTimeout(m.locT); m.mode = ""; m.sub = false; S.photo = null; $("mvSheet").style.display = "none"; }
+function mvSheetClose() { const m = mvS(); clearTimeout(m.locT); m.mode = ""; m.sub = false; m.expPhotos = []; S.photo = null; $("mvSheet").style.display = "none"; }
 const mvClose = '<button class="btn ghost" style="margin-top:10px" onclick="mvSheetClose()">Close</button><div class="msg" id="mvSMsg"></div>';
 
 function mvOpenPlan() {
@@ -1588,6 +1588,70 @@ function mvOpenExtra() {
   mvCheck();
 }
 
+
+/* ===== EXPENSE: a completed visit moves here; fill the travel and other expenses for it ===== */
+const mvMoney = n => "₹ " + (Math.round((Number(n) || 0) * 100) / 100);
+async function mvExpData() {
+  const m = mvS(), rows = await mvRowsNow(), mo = todayStr().slice(0, 7) + "-01";
+  const saved = ((m.data && m.data.exp) || []).map(e => Object.assign({}, e));
+  (await outAll()).filter(o => o.type === "mvexp").forEach(o => {
+    if (saved.some(e => e.visitId === o.visitId)) return;
+    const v = rows.find(r => r.id === o.visitId) || {};
+    saved.push({ visitId: o.visitId, slNo: v.slNo, date: v.date || dayKey(o.ts), from: o.from, place: v.place || "", mode: o.mode, km: o.km, freight: o.freight, food: o.food, hotel: o.hotel, other: o.other, total: o.total, photos: [], pendPhotos: (o.photos || []).length, pending: true });
+  });
+  const have = {}; saved.forEach(e => { have[e.visitId] = true; });
+  const desc = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (Number(a.slNo) || 0) - (Number(b.slNo) || 0);
+  return { todo: rows.filter(r => r.done && !have[r.id]).sort(desc), saved: saved.filter(e => e.date >= mo).sort(desc) };
+}
+async function mvExpHtml() {
+  const d = await mvExpData();
+  let h = "";
+  if (d.todo.length) h += '<div class="dtitle" style="margin:4px 0 8px">TO FILL</div>' + d.todo.map(v =>
+    '<div class="card" style="padding:12px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0;overflow-wrap:anywhere"><div style="font-size:12px;color:var(--mut)">' + (v.slNo !== "" && v.slNo != null ? "#" + esc(v.slNo) + " · " : "") + esc(v.date) + '</div><div style="font-weight:700;margin-top:4px">' + esc(v.place) + '</div></div><button class="btn mini" onclick="mvOpenExp(\'' + esc(v.id) + '\')">＋ Add expense</button></div>').join("");
+  if (d.saved.length) h += '<div class="dtitle" style="margin:12px 0 8px">SAVED THIS MONTH</div>' + d.saved.map(e => {
+    const parts = [["Freight", e.freight], ["Food", e.food], ["Hotel", e.hotel], ["Other", e.other]].filter(x => Number(x[1]) > 0).map(x => x[0] + " " + mvMoney(x[1])).join(" · ");
+    const ph = (e.photos || []).map((u, i) => aLink(u, "📷 " + (i + 1))).join("");
+    return '<div class="card" style="padding:12px 14px;margin-bottom:10px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mut)"><span>' + (e.slNo !== "" && e.slNo != null ? "#" + esc(e.slNo) + " · " : "") + esc(e.date) + '</span><span class="st yes">' + mvMoney(e.total) + "</span></div>" +
+      '<div style="font-weight:700;margin:6px 0 4px;overflow-wrap:anywhere">' + esc(e.from) + " → " + esc(e.place) + "</div>" +
+      (e.status ? '<div style="margin:2px 0 6px"><span class="st ' + (/settled/i.test(e.status) ? "yes" : /hold/i.test(e.status) ? "no" : "pend") + '">' + esc(e.status) + "</span></div>" : "") +
+      '<div class="sub" style="font-size:12px">' + esc(e.mode) + (Number(e.km) > 0 ? " · " + esc(e.km) + " km" : "") + (parts ? " · " + parts : "") + "</div>" +
+      (ph ? '<div class="aal" style="margin-top:6px">' + ph + "</div>" : "") +
+      (e.pending ? '<div class="sub" style="font-size:12px;margin-top:6px;color:#F0B429">⏳ Waiting to upload' + (e.pendPhotos ? " (" + e.pendPhotos + " photo" + (e.pendPhotos > 1 ? "s" : "") + ")" : "") + "</div>" : "") + "</div>";
+  }).join("");
+  if (!h) h = infoCard("No expense yet. When you complete a visit it comes here so you can add its expense.");
+  return h;
+}
+const mvInp = "width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:10px";
+const mvRo = 'class="card" style="padding:10px 12px;margin:0 0 10px;overflow-wrap:anywhere"';
+async function mvOpenExp(id) {
+  const m = mvS(), row = (await mvRowsNow()).find(r => r.id === id);
+  if (!row || m.pin) return;
+  m.mode = "exp"; m.row = row; m.sub = false; m.expPhotos = []; S.photo = null; S.camFor = "exp";
+  const num = (i, lab) => "<label>" + lab + '</label><input id="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="0" oninput="mvExpCalc()">';
+  mvSheetOpen('<div class="dtitle" style="margin-top:0">EXPENSE</div>' +
+    "<label>Sl No</label><div " + mvRo + ">" + (row.slNo !== "" && row.slNo != null ? "#" + esc(row.slNo) : "–") + " · " + esc(row.date) + "</div>" +
+    '<label>From Place</label><input id="eFrom" list="mvPlaces" maxlength="80" autocomplete="off" oninput="mvCheck()">' +
+    "<label>Visit Place</label><div " + mvRo + ">" + esc(row.place) + "</div>" +
+    '<label>Mode of Travel</label><select id="eMode" onchange="mvExpMode()" style="' + mvInp + '"><option value="">Select…</option><option>Train</option><option>Bus</option><option>Auto</option><option>Toto</option><option>Bike</option><option value="__other">Other (type it)</option></select>' +
+    '<input id="eModeOther" maxlength="30" placeholder="Type the mode of travel" autocomplete="off" style="display:none" oninput="mvCheck()">' +
+    num("eKm", "Kilometer") + num("eFr", "Freight") + num("eFood", "Food") + num("eHotel", "Hotel") + num("eOther", "Other Travel Exp") +
+    '<label>Total Amount</label><div id="eTotal" ' + mvRo + ' style="padding:10px 12px;margin:0 0 10px;font-weight:700">₹ 0</div>' +
+    '<label>Photos (bills, tickets)</label><div id="eThumbs"></div><div style="margin:0 0 14px"><button type="button" class="cap" onclick="S.camFor=\'exp\';takePhoto()">📷 Add photo</button></div>' +
+    '<div class="sub" style="font-size:12px;margin-bottom:10px">Once saved, the expense cannot be changed in the app.</div>' +
+    '<button class="btn" id="mvVSub" onclick="mvSubmit()" disabled>Save expense</button>' + mvClose);
+  mvCheck();
+}
+const mvN = i => Math.max(0, Number($(i) ? $(i).value : 0) || 0);
+function mvExpCalc() { const t = mvN("eFr") + mvN("eFood") + mvN("eHotel") + mvN("eOther"); $("eTotal").textContent = mvMoney(t); mvCheck(); }
+function mvExpMode() { $("eModeOther").style.display = $("eMode").value === "__other" ? "" : "none"; mvCheck(); }
+const mvExpModeVal = () => { const v = $("eMode").value; return v === "__other" ? ($("eModeOther").value || "").replace(/\s+/g, " ").trim() : v; };
+function mvThumbs() {
+  const m = mvS(), box = $("eThumbs");
+  if (box) box.innerHTML = m.expPhotos.map((p, i) => '<span style="position:relative;display:inline-block;margin:0 8px 8px 0"><img src="' + p + '" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px"><button class="btn ghost mini" style="position:absolute;top:-8px;right:-8px;padding:0 6px" onclick="mvPhotoDel(' + i + ')">✕</button></span>').join("");
+}
+function mvPhotoDel(i) { mvS().expPhotos.splice(i, 1); mvThumbs(); }
+
 /* Capture: photo (as many as needed) and, only the first time, the location */
 const mvCapBtn = rules => '<div style="text-align:center;margin:4px 0 14px"><button type="button" class="cap" onclick="S.camFor=\'mv\';takePhoto()">📷 ' + (rules.photo ? "Take photo" : "Take photo (optional)") + '</button><br><img id="mvPrev" alt="" style="display:none;max-width:60%;border-radius:10px;margin-top:10px"></div>';
 async function mvOpenShot(id) {
@@ -1622,7 +1686,10 @@ function mvLocStart() {
     if (err && err.code === 3) showMan();
   }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
 }
-function mvPhotoDone() { const p = $("mvPrev"); if (p && S.photo) { p.src = S.photo; p.style.display = "block"; } mvCheck(); }
+function mvPhotoDone() {
+  const m = mvS();
+  if (m.mode === "exp") { if (S.photo && m.expPhotos.length < 6) m.expPhotos.push(S.photo); S.photo = null; mvThumbs(); return; }
+  const p = $("mvPrev"); if (p && S.photo) { p.src = S.photo; p.style.display = "block"; } mvCheck(); }
 
 /* Complete: locks the visit */
 async function mvOpenDone(id) {
@@ -1648,6 +1715,7 @@ function mvCheck() {
   const rules = mvRulesNow(), pl = $("mvVPlace"), place = pl ? (pl.value || "").replace(/\s+/g, " ").trim() : "";
   let ok = true;
   if (m.mode === "extra") ok = place.length >= 2;
+  else if (m.mode === "exp") ok = ($("eFrom").value || "").replace(/\s+/g, " ").trim().length >= 2 && mvExpModeVal().length >= 2;
   else if (m.mode === "shot") {
     const hasPhoto = !!S.photo, hasLoc = !!m.coords || mvManOk(), needLoc = m.needLoc && rules.loc;
     ok = (rules.photo ? hasPhoto : true) && (needLoc ? hasLoc : true) && (hasPhoto || (m.needLoc && hasLoc));
@@ -1669,6 +1737,7 @@ async function mvSubmit() {
   const base = { opId: crypto.randomUUID(), entryId: crypto.randomUUID(), ts: Date.now() };
   let op;
   if (m.mode === "extra") op = Object.assign(base, { type: "mvextra", place: place });
+  else if (m.mode === "exp") op = Object.assign(base, { type: "mvexp", visitId: m.row.id, from: ($("eFrom").value || "").replace(/\s+/g, " ").trim(), mode: mvExpModeVal(), km: mvN("eKm"), freight: mvN("eFr"), food: mvN("eFood"), hotel: mvN("eHotel"), other: mvN("eOther"), total: mvN("eFr") + mvN("eFood") + mvN("eHotel") + mvN("eOther"), photos: m.expPhotos.slice() });
   else if (m.mode === "shot") op = Object.assign(base, { type: "mvshot", rowId: m.row.id, lat: m.needLoc && m.coords ? m.coords.lat : null, lng: m.needLoc && m.coords ? m.coords.lng : null, manualLoc: m.needLoc && !m.coords && mvManOk() ? ($("mvManIn").value || "").replace(/\s+/g, " ").trim() : "", photo: S.photo || "" });
   else op = Object.assign(base, { type: "mvdone", rowId: m.row.id, place: pl ? place : "", reason: $("mvVReason") ? ($("mvVReason").value || "").replace(/\s+/g, " ").trim() : "" });
   await outPut(op);   // saved on the phone first, uploads when there is net
