@@ -52,6 +52,7 @@ button.cap{background:none;font:inherit;font-size:13px}
 /* ---- Dashboard ---- */
 .dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .dhead .btn{width:auto;padding:10px 14px;font-size:14px}
+.dhead .rf{margin-left:auto}
 .dtitle{color:var(--gold);font-size:13px;font-weight:700;margin:16px 0 8px}
 .row2{display:flex;gap:10px;margin-bottom:12px}
 .row2 select{flex:1;min-width:0;padding:10px;border-radius:10px;font-size:14px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)}
@@ -217,7 +218,7 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
   </div>
 
   <div id="home" class="screen">
-    <div style="display:flex;justify-content:flex-end;margin:-6px 0 2px"><span class="dots" onclick="toggleMenu(event)">⋮</span></div>
+    <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:-6px 0 2px"><button class="btn ghost mini" id="appRef" onclick="appRefresh()">⟳ Refresh</button><span class="dots" onclick="toggleMenu(event)">⋮</span></div>
     <div class="card tap" style="padding:12px 14px;font-size:13px;color:#D8CBA5" id="sum" onclick="openDash()"></div>
     <h2 id="hi" style="text-align:center;color:var(--gold);margin:20px 0 2px"></h2>
     <div class="sub" style="text-align:center">What would you like to do?</div>
@@ -249,7 +250,7 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
   <div id="leave" class="screen">
     <div class="dhead">
       <button class="btn ghost" onclick="show('home');render()">← Back</button>
-      <button class="btn ghost" id="lvRef" onclick="refreshLeaves()" style="display:none">⟳ Refresh</button>
+      <button class="btn ghost rf" id="lvRef" onclick="refreshLeaves()" style="display:none">⟳ Refresh</button>
       <span class="dots" onclick="openInfo('leave',1)">⋮</span>
     </div>
     <div class="row2" id="lvTabs"></div>
@@ -259,7 +260,7 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
   <div id="assam" class="screen">
     <div class="dhead">
       <button class="btn ghost" onclick="show('home');render()">← Back</button>
-      <button class="btn ghost" id="asRef" onclick="refreshAssam()">⟳ Refresh</button>
+      <button class="btn ghost rf" id="asRef" onclick="refreshAssam()">⟳ Refresh</button>
       <span class="dots" onclick="openInfo('assam',1)">⋮</span>
     </div>
     <div class="dtitle" id="asTitle" style="margin-top:4px"></div>
@@ -279,7 +280,7 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
   </div>
 
   <div id="aleave" class="screen">
-    <div class="dhead"><button class="btn ghost" onclick="show('home');render()">← Back</button><button class="btn ghost" onclick="loadAdminLeave()">⟳ Refresh</button><span class="dots" onclick="openInfo('aleave',1)">⋮</span></div>
+    <div class="dhead"><button class="btn ghost" onclick="show('home');render()">← Back</button><button class="btn ghost rf" onclick="loadAdminLeave()">⟳ Refresh</button><span class="dots" onclick="openInfo('aleave',1)">⋮</span></div>
     <div class="dtitle" style="margin-top:0">LEAVE REQUESTS · ALL USERS</div>
     <select id="alFilter" onchange="renderAdminLeave()" style="width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:10px">
       <option value="">All status</option><option value="pend">Pending</option><option value="yes">Approved</option><option value="no">Not Approved</option><option value="can">Cancel</option><option value="lop">LOP</option>
@@ -311,7 +312,7 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
   <div id="mv" class="screen">
     <div class="dhead">
       <button class="btn ghost mini" onclick="show('home');render()">← Back</button>
-      <button class="btn ghost mini" id="mvRef" onclick="mvRefresh()">⟳ Refresh</button>
+      <button class="btn ghost mini rf" id="mvRef" onclick="mvRefresh()">⟳ Refresh</button>
       <span class="dots" onclick="openInfo('mv',1)">⋮</span>
     </div>
     <div id="mvBody"></div>
@@ -1384,13 +1385,27 @@ function renderBag() {
   box.innerHTML = html;
 }
 
+/* Refresh app: throws away the saved copy of the app files and loads the newest ones (login and waiting entries stay) */
+async function appRefresh() {
+  if (!navigator.onLine) { alert("Internet connection is needed to update the app."); return; }
+  const b = $("appRef");
+  if (b) { b.disabled = true; b.textContent = "Updating…"; }
+  try {
+    if ("serviceWorker" in navigator) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.update().catch(() => {}))); }
+    if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+    // fetch the files fresh (skipping the browser's own saved copy) so the reload below already shows the newest version
+    await Promise.all(["./", "index.html", "manifest.json"].map(u => fetch(u, { cache: "reload" }).catch(() => {})));
+  } catch (e) { /* reload anyway */ }
+  location.reload();
+}
+
 /* ===== MARKET VISIT ===== */
-const mvS = () => S.mv || (S.mv = { data: null, other: null, pin: null, pinOpen: false, prev: false, tab: "visit", draft: [], mode: "", row: null, msg: "", busy: false, sub: false, coords: null, needLoc: false, blocked: "", locT: 0 });
+const mvS = () => S.mv || (S.mv = { data: null, other: null, pin: null, pinOpen: false, prev: false, tab: "visit", up: false, draft: [], mode: "", row: null, msg: "", busy: false, sub: false, coords: null, needLoc: false, blocked: "", locT: 0 });
 const mvRulesNow = () => { const pf = (S.session && S.session.profile) || {}; return { loc: pf.mvLoc !== false, photo: pf.mvPhoto !== false }; };
 
 function openMv() {
   if (!S.session.profile.mvAccess) return;
-  const m = mvS(); m.pin = null; m.other = null; m.pinOpen = false; m.prev = false; m.msg = "";
+  const m = mvS(); m.pin = null; m.other = null; m.pinOpen = false; m.prev = false; m.up = false; m.msg = "";
   show("mv"); renderMv(); fetchMv();
 }
 function mvRefresh() { if (!navigator.onLine) { alert("Internet connection is needed to refresh."); return; } fetchMv(); }
@@ -1436,10 +1451,9 @@ async function mvRowsNow() {
   });
   return rows;
 }
-const mvWeekStart = () => { const d = new Date(), dow = d.getDay(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (dow === 0 ? -6 : 1 - dow)).toLocaleDateString("en-CA"); };
 
 function mvCard(r, own, t) {
-  const today = r.date === t, canAct = own && !r.done && today && (r.status === "Planned" || r.status === "Extra");
+  const today = r.date === t, canAct = own && !r.done && r.date <= t && (r.status === "Planned" || r.status === "Extra");   // today and earlier days can still be captured / completed
   const nPh = (r.photos || []).length, pend = r.pendPhotos || 0;
   const loc = /^https:\/\//i.test(r.loc) ? aLink(r.loc, "📍 Location") : (r.loc ? "📍 " + esc(r.loc) : (r.pendLoc ? "📍 ⏳" : ""));
   const ph = (r.photos || []).map((u, i) => aLink(u, "📷 " + (i + 1))).join("");
@@ -1464,32 +1478,32 @@ async function renderMv() {
   if (!body) return;
   const rows = await mvRowsNow(), own = !m.pin, tgt = m.pin && m.other && m.other.target, t = todayStr();
   let h = '<div class="dtitle" style="margin-top:4px">MARKET VISIT</div>';
-  h += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">' +
-    '<button class="btn ghost mini' + (m.tab === "visit" ? " on" : "") + '" onclick="mvTab(\'visit\')">Sales Visit</button>' +
-    '<button class="btn ghost mini' + (m.tab === "exp" ? " on" : "") + '" onclick="mvTab(\'exp\')">Expense</button>' +
-    (tgt ? "" : '<button class="btn ghost mini" style="margin-left:auto" onclick="mvPinOpen()">🔑 M-PIN</button>') + "</div>";
+  h += '<div style="display:flex;gap:8px;margin-bottom:10px">' +
+    '<button class="btn ghost' + (m.tab === "visit" ? " on" : "") + '" style="flex:1;width:auto;padding:12px 8px;font-size:14px" onclick="mvTab(\'visit\')">Sales Visit</button>' +
+    '<button class="btn ghost' + (m.tab === "exp" ? " on" : "") + '" style="flex:1;width:auto;padding:12px 8px;font-size:14px" onclick="mvTab(\'exp\')">Expense</button></div>';
+  h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px">' +
+    (m.tab === "visit" ? '<button class="btn mini" onclick="mvOpenPlan()">＋ Plan visits</button>' : "<span></span>") +
+    (tgt ? "" : '<button class="btn ghost mini" onclick="mvPinOpen()">🔑 M-PIN</button>') + "</div>";
   if (tgt) h += '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><span style="font-size:13px">Viewing: <b>' + esc(tgt.name) + '</b></span><button class="btn ghost mini" onclick="mvPinExit()">✕ Exit</button></div>';
   else if (m.pinOpen) h += '<div style="display:flex;gap:8px;margin-bottom:12px"><input id="mvPinIn" type="password" inputmode="numeric" maxlength="4" placeholder="4 digit M-PIN" autocomplete="off" style="margin:0;flex:1"><button class="btn mini" onclick="mvPinGo()">Open</button><button class="btn ghost mini" onclick="mvPinCancel()">Cancel</button></div>';
   if (m.msg) h += '<div class="msg" style="margin-bottom:10px">' + esc(m.msg) + "</div>";
   if (m.tab === "exp") h += infoCard("Expense will be available here soon.");
   else if (m.pin && !m.other) h += infoCard("Loading…");
   else {
-    h += '<div style="margin-bottom:14px"><button class="btn mini" onclick="mvOpenPlan()">＋ Plan visits</button></div>';
-    const wk = mvWeekStart(), mo = t.slice(0, 7) + "-01", from = m.prev ? (wk < mo ? wk : mo) : wk;
-    const older = rows.filter(r => r.date < from && r.date >= mo).length;
-    // today first, then the coming days (soonest first), then the earlier days (latest first)
-    const rank = r => r.date === t ? 0 : r.date > t ? 1 : 2;
-    const list = rows.filter(r => r.date >= from).sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) || (Number(a.slNo) || 9999) - (Number(b.slNo) || 9999));
-    if (own && !list.some(r => r.date === t)) h += infoCard('No visit for today.<div style="margin-top:10px"><button class="btn ghost mini" onclick="mvOpenExtra()">＋ Add a visit for today</button></div>');
-    h += list.map(r => mvCard(r, own, t)).join("");
-    if (!list.length && !own) h += infoCard("No visits found.");
-    if (!m.prev && older) h += '<div style="text-align:center;margin-top:6px"><button class="btn ghost mini" onclick="mvPrev(true)">⏪ Previous (this month)</button></div>';
-    else if (m.prev) h += '<div style="text-align:center;margin-top:6px"><button class="btn ghost mini" onclick="mvPrev(false)">Show less</button></div>';
+    // the screen shows only today's visits; earlier days of this month and coming plans open from the buttons below
+    const mo = t.slice(0, 7) + "-01", bySl = (a, b) => (Number(a.slNo) || 9999) - (Number(b.slNo) || 9999);
+    const todayRows = rows.filter(r => r.date === t).sort(bySl);
+    const prevRows = rows.filter(r => r.date < t && r.date >= mo).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : bySl(a, b));
+    const upRows = rows.filter(r => r.date > t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : bySl(a, b));
+    h += todayRows.length ? todayRows.map(r => mvCard(r, own, t)).join("") : infoCard("No visit for today.");
+    if (prevRows.length) h += '<div style="text-align:center;margin:6px 0 10px"><button class="btn ghost mini" onclick="mvPrev()">' + (m.prev ? "Hide previous visits" : "⏪ Previous visits") + "</button></div>" + (m.prev ? prevRows.map(r => mvCard(r, own, t)).join("") : "");
+    if (upRows.length) h += '<div style="text-align:center;margin:6px 0 10px"><button class="btn ghost mini" onclick="mvUp()">' + (m.up ? "Hide upcoming plans" : "Upcoming plans (" + upRows.length + ")") + "</button></div>" + (m.up ? upRows.map(r => mvCard(r, own, t)).join("") : "");
   }
   body.innerHTML = h;
 }
 function mvTab(t) { mvS().tab = t; renderMv(); }
-function mvPrev(on) { mvS().prev = on; renderMv(); }
+function mvPrev() { const m = mvS(); m.prev = !m.prev; renderMv(); }
+function mvUp() { const m = mvS(); m.up = !m.up; renderMv(); }
 
 /* M-PIN: open another employee's list (internet needed, 5 wrong tries lock it for 10 minutes) */
 function mvPinOpen() {
