@@ -148,6 +148,17 @@ input[type=date]{color-scheme:dark}
 .bagt td.nw{white-space:nowrap}
 .bagt td.dl{color:#8FDB9C;font-weight:700}
 .st.ext{background:#2B5C8A;color:#fff}
+.mvtitle{flex:1;text-align:center;font-weight:800;letter-spacing:1px;color:var(--gold);font-size:14px}
+.mvday{background:rgba(240,180,41,.07);border:1px solid rgba(240,180,41,.28);border-radius:14px;padding:4px 12px 2px;margin-bottom:14px}
+.mvdh{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:var(--gold);padding:8px 0 8px}
+.mvdr{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.1)}
+.mvn{font-size:12px;color:var(--mut);min-width:26px}
+.mvp{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.mvmenu{position:absolute;top:100%;left:0;z-index:25;margin-top:4px;background:#1C1913;border:1px solid rgba(240,180,41,.4);border-radius:10px;overflow:hidden;min-width:110px;box-shadow:0 6px 18px rgba(0,0,0,.6)}
+.mvmenu button{display:block;width:100%;text-align:left;padding:10px 14px;background:none;border:0;border-top:1px solid rgba(255,255,255,.08);color:var(--cream);font-size:13px;font-weight:600}
+.mvmenu button:first-child{border-top:0}
+.card .mvpl{display:block;width:100%;margin:4px 0;padding:2px 0 3px;background:transparent;border:0;border-bottom:1px dashed rgba(240,180,41,.5);border-radius:0;color:var(--cream);font-size:16px;font-weight:700}
+.card .mvnote{flex:1;min-width:0;margin:0;padding:8px 10px;font-size:13px}
 .mvplus{position:absolute;right:10px;bottom:8px;width:28px;height:28px;border-radius:50%;border:1px solid rgba(240,180,41,.6);background:rgba(240,180,41,.12);color:var(--gold);font-size:18px;line-height:1;padding:0}
 .mvsheet{display:none;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.78);overflow:auto;-webkit-overflow-scrolling:touch}
 .mvbox{max-width:460px;margin:24px auto;padding:18px;background:#1C1913;border:1px solid rgba(240,180,41,.3);border-radius:16px}
@@ -312,7 +323,8 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
   <div id="mv" class="screen">
     <div class="dhead">
       <button class="btn ghost mini" onclick="show('home');render()">← Back</button>
-      <button class="btn ghost mini rf" id="mvRef" onclick="mvRefresh()">⟳ Refresh</button>
+      <div class="mvtitle">MARKET VISIT</div>
+      <button class="btn ghost mini" id="mvRef" onclick="mvRefresh()">⟳ Refresh</button>
       <span class="dots" onclick="openInfo('mv',1)">⋮</span>
     </div>
     <div id="mvBody"></div>
@@ -1400,15 +1412,18 @@ async function appRefresh() {
 }
 
 /* ===== MARKET VISIT ===== */
-const mvS = () => S.mv || (S.mv = { data: null, other: null, pin: null, pinOpen: false, prev: false, tab: "visit", up: false, expPhotos: [], draft: [], mode: "", row: null, msg: "", busy: false, sub: false, coords: null, needLoc: false, blocked: "", locT: 0 });
+const mvS = () => S.mv || (S.mv = { data: null, other: null, pin: null, pinOpen: false, prev: false, up: false, tab: "visit", exView: "todo", exFrom: "", exTo: "", exMenu: false, exFetch: null, exKey: "", exBusy: false, edits: {}, expPhotos: [], draft: [], mode: "", row: null, msg: "", busy: false, sub: false, coords: null, needLoc: false, blocked: "", locT: 0 });
 const mvRulesNow = () => { const pf = (S.session && S.session.profile) || {}; return { loc: pf.mvLoc !== false, photo: pf.mvPhoto !== false }; };
+const mvNorm = s => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+const mvMoney = n => "₹ " + (Math.round((Number(n) || 0) * 100) / 100);
+const mvDayLabel = d => { const x = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))); return x.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }); };
 
 function openMv() {
   if (!S.session.profile.mvAccess) return;
-  const m = mvS(); m.pin = null; m.other = null; m.pinOpen = false; m.prev = false; m.up = false; m.msg = "";
+  const m = mvS(); m.pin = null; m.other = null; m.pinOpen = false; m.prev = false; m.up = false; m.exMenu = false; m.msg = "";
   show("mv"); renderMv(); fetchMv();
 }
-function mvRefresh() { if (!navigator.onLine) { alert("Internet connection is needed to refresh."); return; } fetchMv(); }
+function mvRefresh() { if (!navigator.onLine) { alert("Internet connection is needed to refresh."); return; } mvS().exKey = ""; fetchMv(); }
 
 async function fetchMv() {
   const m = mvS();
@@ -1439,50 +1454,76 @@ async function mvRowsNow() {
   (await outAll()).filter(o => /^mv/.test(o.type)).sort((a, b) => a.ts - b.ts).forEach(o => {
     if (o.type === "mvplan") (o.rows || []).forEach((x, i) => {
       const id = o.entryId + "#" + i;
-      if (!rows.some(r => r.id === id)) rows.push({ id: id, slNo: "", date: x.date, place: x.place, loc: "", photos: [], status: "Planned", reason: "", done: false, pending: true });
+      if (!rows.some(r => r.id === id)) rows.push({ id: id, slNo: "", date: x.date, place: x.place, loc: "", photos: [], type: "Planned", status: "Pending", reason: "", done: false, pending: true });
     });
-    else if (o.type === "mvextra") { if (!rows.some(r => r.id === o.entryId)) rows.push({ id: o.entryId, slNo: "", date: dayKey(o.ts), place: o.place, loc: "", photos: [], status: "Extra", reason: "", done: false, pending: true }); }
-    else {
+    else if (o.type === "mvextra") { if (!rows.some(r => r.id === o.entryId)) rows.push({ id: o.entryId, slNo: "", date: dayKey(o.ts), place: o.place, loc: "", photos: [], type: "Extra", status: "Pending", reason: "", done: false, pending: true }); }
+    else if (o.type !== "mvexp") {
       const r = rows.find(z => z.id === o.rowId);
       if (!r) return;
       if (o.type === "mvshot") { if (o.photo) r.pendPhotos = (r.pendPhotos || 0) + 1; if ((o.lat || o.manualLoc) && !r.loc) r.pendLoc = true; }
-      else if (o.type === "mvdone") { r.done = true; r.pendDone = true; if (r.status === "Planned") { r.status = "Visited"; if (o.place) r.place = o.place; if (o.reason) r.reason = o.reason; } }
+      else if (o.type === "mvplace") { r.place = o.place; r.reason = o.note; r.type = "Changed"; }
+      else if (o.type === "mvdone") { r.done = true; r.pendDone = true; r.status = "Completed"; }
     }
   });
   return rows;
 }
 
+/* ---------- one visit box ---------- */
 function mvCard(r, own, t) {
-  const today = r.date === t, canAct = own && !r.done && r.date <= t && (r.status === "Planned" || r.status === "Extra");   // today and earlier days can still be captured / completed
-  const nPh = (r.photos || []).length, pend = r.pendPhotos || 0;
+  const m = mvS(), today = r.date === t, open = !r.done;
+  const canAct = own && open && r.date <= t, canEdit = own && open && r.type !== "Extra";
+  const nPh = (r.photos || []).length, pend = r.pendPhotos || 0, ed = m.edits[r.id], id = esc(r.id);
   const loc = /^https:\/\//i.test(r.loc) ? aLink(r.loc, "📍 Location") : (r.loc ? "📍 " + esc(r.loc) : (r.pendLoc ? "📍 ⏳" : ""));
   const ph = (r.photos || []).map((u, i) => aLink(u, "📷 " + (i + 1))).join("");
-  const chip = r.done ? (r.status === "Extra" ? '<span class="st ext">Extra ✓</span>' : '<span class="st yes">Visited</span>') : '<span class="st ' + (r.status === "Extra" ? "ext" : "pend") + '">' + esc(r.status) + "</span>";
+  const chip = '<span class="st ' + (r.done ? "yes" : r.status === "Uncompleted" ? "no" : "pend") + '">' + esc(r.done ? "Completed" : r.status) + "</span>";
   const right = canAct
-    ? '<button class="btn ghost mini" onclick="mvOpenShot(\'' + esc(r.id) + '\')">📷 Capture</button><button class="btn mini" onclick="mvOpenDone(\'' + esc(r.id) + '\')">✔ Complete</button>'
+    ? '<button class="btn ghost mini" onclick="mvOpenShot(\'' + id + '\')">📷 Capture</button><button class="btn mini" onclick="mvOpenDone(\'' + id + '\')">✔ Complete</button>'
     : chip + (r.pendDone ? ' <span style="font-size:12px;color:#F0B429">⏳</span>' : "");
-  return '<div class="card" style="position:relative;padding:12px 14px ' + (own && today ? "36px" : "12px") + ';margin-bottom:10px">' +
+  const shown = ed ? ed.place : r.place, changed = !!ed && mvNorm(ed.place).length >= 2 && mvNorm(ed.place).toLowerCase() !== mvNorm(r.place).toLowerCase();
+  const place = canEdit
+    ? '<input class="mvpl" id="pl_' + id + '" data-o="' + esc(r.place) + '" list="mvPlaces" maxlength="120" autocomplete="off" value="' + esc(shown) + '" oninput="mvEdit(\'' + id + '\')" aria-label="Place (you can change it)">'
+    : '<div style="font-weight:700;margin:4px 0">' + esc(r.place) + "</div>";
+  return '<div class="card" style="position:relative;padding:12px 14px ' + (own && today && open ? "36px" : "12px") + ';margin-bottom:10px">' +
     '<div style="display:flex;gap:10px;align-items:center">' +
-      '<div style="flex:1;min-width:0;overflow-wrap:anywhere"><div style="font-size:12px;color:var(--mut)">' + (r.slNo !== "" && r.slNo != null ? "#" + esc(r.slNo) + " · " : "") + esc(r.date) + (today ? " · Today" : "") + "</div>" +
-      '<div style="font-weight:700;margin:4px 0">' + esc(r.place) + "</div>" +
-      (r.reason ? '<div class="sub" style="font-size:12px">Changed: ' + esc(r.reason) + "</div>" : "") + "</div>" +
+      '<div style="flex:1;min-width:0;overflow-wrap:anywhere"><div style="font-size:12px;color:var(--mut)">' + (r.slNo !== "" && r.slNo != null ? "#" + esc(r.slNo) + " · " : "") + esc(r.date) + (today ? " · Today" : "") + (r.type === "Extra" || r.type === "Changed" ? " · " + esc(r.type) : "") + (open && r.status === "Uncompleted" ? '<span style="color:#E36A6A"> · Uncompleted</span>' : "") + "</div>" + place + "</div>" +
       '<div style="display:flex;gap:6px;align-items:center;flex:none">' + right + "</div></div>" +
+    (canEdit ? '<div id="pn_' + id + '" style="display:' + (changed ? "flex" : "none") + ';gap:8px;margin-top:6px"><input class="mvnote" id="pi_' + id + '" maxlength="200" autocomplete="off" placeholder="Note: why is the place changed?" value="' + esc(ed ? ed.note : "") + '" oninput="mvEdit(\'' + id + '\')"><button class="btn mini" id="ps_' + id + '" onclick="mvPlaceSave(\'' + id + '\')"' + (changed && mvNorm(ed.note).length >= 3 ? "" : " disabled") + '>Save</button></div>' : "") +
+    (r.reason ? '<div class="sub" style="font-size:12px;margin-top:4px">Note: ' + esc(r.reason) + "</div>" : "") +
     (loc || ph || pend ? '<div class="aal" style="margin-top:8px">' + loc + ph + (pend ? '<span style="color:#F0B429">⏳ ' + pend + " photo" + (pend > 1 ? "s" : "") + " uploading</span>" : "") + "</div>" : "") +
     (r.pending ? '<div class="sub" style="font-size:12px;margin-top:6px;color:#F0B429">⏳ Waiting to upload</div>' : "") +
-    (own && today ? '<button class="mvplus" onclick="mvOpenExtra()" aria-label="Add extra visit">＋</button>' : "") +
+    (own && today && open ? '<button class="mvplus" onclick="mvOpenExtra()" aria-label="Add extra visit">＋</button>' : "") +
     "</div>";
 }
+/* the place can be changed right on the box; a Note box opens below asking why */
+function mvEdit(id) {
+  const m = mvS(), inp = $("pl_" + id);
+  if (!inp) return;
+  const val = mvNorm(inp.value), note = $("pi_" + id) ? $("pi_" + id).value : "";
+  const changed = val.length >= 2 && val.toLowerCase() !== mvNorm(inp.dataset.o).toLowerCase();
+  $("pn_" + id).style.display = changed ? "flex" : "none";
+  $("ps_" + id).disabled = !(changed && mvNorm(note).length >= 3);
+  if (changed || note) m.edits[id] = { place: inp.value, note: note }; else delete m.edits[id];
+}
+async function mvPlaceSave(id) {
+  const m = mvS(), b = $("ps_" + id), inp = $("pl_" + id);
+  if (!b || b.disabled || !inp) return;
+  b.disabled = true;
+  await outPut({ opId: crypto.randomUUID(), type: "mvplace", entryId: crypto.randomUUID(), ts: Date.now(), rowId: id, place: mvNorm(inp.value), note: mvNorm($("pi_" + id).value) });
+  delete m.edits[id]; bgSync(); await renderMv(); sync();
+}
 
+/* ---------- the screen ---------- */
 async function renderMv() {
   const m = mvS(), body = $("mvBody");
   if (!body) return;
   const rows = await mvRowsNow(), own = !m.pin, tgt = m.pin && m.other && m.other.target, t = todayStr();
-  let h = '<div class="dtitle" style="margin-top:4px">MARKET VISIT</div>';
-  h += '<div style="display:flex;gap:8px;margin-bottom:10px">' +
+  let h = '<div style="display:flex;gap:8px;margin-bottom:8px">' +
     '<button class="btn ghost' + (m.tab === "visit" ? " on" : "") + '" style="flex:1;width:auto;padding:12px 8px;font-size:14px" onclick="mvTab(\'visit\')">Sales Visit</button>' +
     '<button class="btn ghost' + (m.tab === "exp" ? " on" : "") + '" style="flex:1;width:auto;padding:12px 8px;font-size:14px" onclick="mvTab(\'exp\')">Expense</button></div>';
-  h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px">' +
-    (m.tab === "visit" ? '<button class="btn mini" onclick="mvOpenPlan()">＋ Plan visits</button>' : "<span></span>") +
+  const left = m.tab === "visit" ? '<button class="btn mini" onclick="mvOpenPlan()">＋ Plan visits</button>'
+    : '<button class="btn ghost mini' + (m.exView === "todo" ? " on" : "") + '" onclick="mvExView(\'todo\')">To Fill</button><button class="btn ghost mini' + (m.exView === "done" ? " on" : "") + '" onclick="mvExView(\'done\')">Submitted</button>' +
+      (m.exView === "done" && own ? '<span style="position:relative"><button class="btn ghost mini" onclick="mvExMenu()">Export ▾</button>' + (m.exMenu ? '<div class="mvmenu"><button onclick="mvExport(\'png\')">Image</button><button onclick="mvExport(\'pdf\')">PDF</button><button onclick="mvExport(\'xlsx\')">Excel</button></div>' : "") + "</span>" : "");
+  h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><div style="display:flex;gap:6px;align-items:center">' + left + "</div>" +
     (tgt ? "" : '<button class="btn ghost mini" onclick="mvPinOpen()">🔑 M-PIN</button>') + "</div>";
   if (tgt) h += '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><span style="font-size:13px">Viewing: <b>' + esc(tgt.name) + '</b></span><button class="btn ghost mini" onclick="mvPinExit()">✕ Exit</button></div>';
   else if (m.pinOpen) h += '<div style="display:flex;gap:8px;margin-bottom:12px"><input id="mvPinIn" type="password" inputmode="numeric" maxlength="4" placeholder="4 digit M-PIN" autocomplete="off" style="margin:0;flex:1"><button class="btn mini" onclick="mvPinGo()">Open</button><button class="btn ghost mini" onclick="mvPinCancel()">Cancel</button></div>';
@@ -1490,7 +1531,7 @@ async function renderMv() {
   if (m.tab === "exp") h += m.pin ? infoCard("Expense is not available while viewing someone else's list.") : await mvExpHtml();
   else if (m.pin && !m.other) h += infoCard("Loading…");
   else {
-    // the screen shows only today's visits; earlier days of this month and coming plans open from the buttons below
+    // the screen shows only today's visits; earlier days of this month, finished visits and coming plans open from the buttons below
     const mo = t.slice(0, 7) + "-01", bySl = (a, b) => (Number(a.slNo) || 9999) - (Number(b.slNo) || 9999);
     const todayRows = rows.filter(r => r.date === t && !r.done).sort(bySl);
     const prevRows = rows.filter(r => r.date >= mo && r.date <= t && (r.done || r.date < t)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : bySl(a, b));
@@ -1501,7 +1542,7 @@ async function renderMv() {
   }
   body.innerHTML = h;
 }
-function mvTab(t) { mvS().tab = t; renderMv(); }
+function mvTab(t) { const m = mvS(); m.tab = t; m.exMenu = false; renderMv(); }
 function mvPrev() { const m = mvS(); m.prev = !m.prev; renderMv(); }
 function mvUp() { const m = mvS(); m.up = !m.up; renderMv(); }
 
@@ -1519,7 +1560,7 @@ function mvPinGo() {
 }
 function mvPinExit() { const m = mvS(); m.pin = null; m.other = null; m.msg = ""; renderMv(); }
 
-/* bottom form (plan / extra / capture / complete) */
+/* ---------- bottom form (plan / extra / capture / complete / expense) ---------- */
 function mvSheetOpen(html) {
   const pl = (mvS().data && mvS().data.places) || [];
   $("mvPlaces").innerHTML = pl.map(p => '<option value="' + esc(p) + '">').join("");
@@ -1534,20 +1575,18 @@ function mvOpenPlan() {
   mvSheetOpen('<div class="dtitle" style="margin-top:0">PLAN VISITS' + (who ? " · " + esc(who) : "") + "</div>" +
     '<label>Date</label><input type="date" id="mvPDate" value="' + todayStr() + '">' +
     '<label>Place name</label><input id="mvPPlace" list="mvPlaces" maxlength="120" placeholder="Party / market / area" autocomplete="off">' +
-    '<label>Location link (optional)</label><input id="mvPLink" maxlength="300" placeholder="https://maps.google.com/..." autocomplete="off">' +
     '<button class="btn ghost mini" onclick="mvPlanAdd()">＋ Add to list</button>' +
     '<div id="mvDraft" style="margin:14px 0"></div>' +
-    '<div class="sub" style="font-size:12px;margin-bottom:10px">Once submitted, a plan cannot be changed in the app.</div>' +
+    '<div class="sub" style="font-size:12px;margin-bottom:10px">Once submitted, a plan cannot be changed in the app, but the place can be changed on the visit box with a note.</div>' +
     '<button class="btn" id="mvPSub" onclick="mvPlanSubmit()" disabled>Submit plan</button>' + mvClose);
 }
 function mvPlanAdd() {
-  const m = mvS(), msg = $("mvSMsg"), date = $("mvPDate").value, place = ($("mvPPlace").value || "").replace(/\s+/g, " ").trim(), link = ($("mvPLink").value || "").trim();
+  const m = mvS(), msg = $("mvSMsg"), date = $("mvPDate").value, place = mvNorm($("mvPPlace").value);
   msg.textContent = "";
   if (!date) { msg.textContent = "Choose the date."; return; }
   if (place.length < 2) { msg.textContent = "Enter the place name."; return; }
-  if (link && !/^https:\/\//i.test(link)) { msg.textContent = "The location link must start with https://"; return; }
-  m.draft.push({ date: date, place: place, link: link });
-  $("mvPPlace").value = ""; $("mvPLink").value = "";
+  m.draft.push({ date: date, place: place });
+  $("mvPPlace").value = "";
   mvDraftRender();
 }
 function mvDraftRender() {
@@ -1588,40 +1627,168 @@ function mvOpenExtra() {
   mvCheck();
 }
 
+/* Capture: photo (as many as needed) and, only the first time, the location */
+const mvCapBtn = rules => '<div style="text-align:center;margin:4px 0 14px"><button type="button" class="cap" onclick="S.camFor=\'mv\';takePhoto()">📷 ' + (rules.photo ? "Take photo" : "Take photo (optional)") + '</button><br><img id="mvPrev" alt="" style="display:none;max-width:60%;border-radius:10px;margin-top:10px"></div>';
+async function mvOpenShot(id) {
+  const m = mvS(), row = (await mvRowsNow()).find(r => r.id === id);
+  if (!row || m.pin) return;
+  const rules = mvRulesNow(), hasLoc = !!row.loc || !!row.pendLoc, n = (row.photos || []).length + (row.pendPhotos || 0);
+  m.mode = "shot"; m.row = row; m.coords = null; m.needLoc = !hasLoc; m.sub = false; S.photo = null; S.camFor = "mv";
+  mvSheetOpen('<div class="dtitle" style="margin-top:0">CAPTURE</div><div class="sub" style="margin-bottom:6px"><b>' + esc(row.place) + "</b></div>" +
+    '<div class="sub" style="margin-bottom:10px;font-size:12px">' + n + " photo" + (n === 1 ? "" : "s") + " saved · " + (hasLoc ? "location saved ✓ (taken only once)" : "location not taken yet") + "</div>" +
+    mvCapBtn(rules) +
+    (m.needLoc ? '<div id="mvManLoc" style="display:none;margin-bottom:12px"><div class="sub" style="color:#F0B429;text-align:center;margin-bottom:8px">Unable to take location, kindly type manually</div><input id="mvManIn" type="text" maxlength="80" placeholder="Type your area / place name" autocomplete="off" oninput="mvCheck()" style="margin-bottom:0"></div>' : "") +
+    '<button class="btn" id="mvVSub" onclick="mvSubmit()" disabled>Save</button>' +
+    '<div class="sub" id="mvGps" style="text-align:center;margin-top:12px">' + (m.needLoc && rules.loc ? "Finding your location…" : "") + "</div>" +
+    '<div class="sub" style="text-align:center;font-size:12px;margin-top:6px">You can capture again for more photos.</div>' + mvClose);
+  if (m.needLoc) mvLocStart();
+  mvCheck();
+}
+const mvManOk = () => { const b = $("mvManLoc"); return !!b && b.style.display === "block" && mvNorm($("mvManIn").value).length >= 3; };
+function mvLocStart() {
+  const m = mvS(), rules = mvRulesNow();
+  clearTimeout(m.locT); m.coords = null;
+  const gps = () => $("mvGps");
+  const showMan = () => { if (!m.coords && rules.loc && $("mvManLoc")) { $("mvManLoc").style.display = "block"; mvCheck(); } };
+  if (!navigator.geolocation) { if (gps()) gps().textContent = "This phone does not support location."; showMan(); return; }
+  const ok = pos => { clearTimeout(m.locT); m.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }; if (gps()) gps().textContent = "Location ready ✓"; if ($("mvManLoc")) { $("mvManLoc").style.display = "none"; $("mvManIn").value = ""; } mvCheck(); };
+  // first 30 seconds: automatic, exactly like Attendance; after that the person can type the area
+  m.locT = setTimeout(() => { if (!m.coords && rules.loc) { if (gps()) gps().textContent = "Location not found."; showMan(); } }, 30000);
+  navigator.geolocation.getCurrentPosition(ok, () => {}, { enableHighAccuracy: false, timeout: 4000, maximumAge: 300000 });
+  navigator.geolocation.getCurrentPosition(ok, err => {
+    if (m.coords) return;
+    if (gps() && rules.loc) gps().textContent = err && err.code === 1 ? "Location permission is off. Please allow location for this app." : "Location not found.";
+    if (err && err.code === 3) showMan();
+  }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
+}
+function mvPhotoDone() {
+  const m = mvS();
+  if (m.mode === "exp") { if (S.photo && m.expPhotos.length < 6) m.expPhotos.push(S.photo); S.photo = null; mvThumbs(); return; }
+  const p = $("mvPrev"); if (p && S.photo) { p.src = S.photo; p.style.display = "block"; } mvCheck();
+}
+
+/* Complete: locks the visit */
+async function mvOpenDone(id) {
+  const m = mvS(), row = (await mvRowsNow()).find(r => r.id === id);
+  if (!row || m.pin) return;
+  const rules = mvRulesNow(), n = (row.photos || []).length + (row.pendPhotos || 0), hasLoc = !!row.loc || !!row.pendLoc;
+  m.mode = "done"; m.row = row; m.sub = false;
+  m.blocked = rules.photo && n === 0 ? "Capture at least one photo first." : (rules.loc && !hasLoc ? "Capture the location first." : "");
+  mvSheetOpen('<div class="dtitle" style="margin-top:0">COMPLETE VISIT</div>' +
+    '<div style="font-weight:700;margin-bottom:6px">' + esc(row.place) + "</div>" +
+    '<div class="sub" style="margin-bottom:10px">📷 ' + n + " photo" + (n === 1 ? "" : "s") + " · 📍 " + (hasLoc ? "location saved" : "no location") + "</div>" +
+    (m.blocked ? '<div class="msg" style="margin-bottom:10px">' + esc(m.blocked) + "</div>" : "") +
+    '<div class="sub" style="font-size:12px;margin-bottom:10px">Once completed, this visit is locked and cannot be changed. It then moves to the Expense tab.</div>' +
+    '<button class="btn" id="mvVSub" onclick="mvSubmit()" disabled>✔ Complete visit</button>' + mvClose);
+  mvCheck();
+}
+
+function mvCheck() {
+  const m = mvS(), b = $("mvVSub");
+  if (!b || !m.mode) return;
+  const rules = mvRulesNow(), pl = $("mvVPlace"), place = pl ? mvNorm(pl.value) : "";
+  let ok = true;
+  if (m.mode === "extra") ok = place.length >= 2;
+  else if (m.mode === "exp") ok = mvNorm($("eFrom").value).length >= 2 && mvExpModeVal().length >= 2;
+  else if (m.mode === "shot") {
+    const hasPhoto = !!S.photo, hasLoc = !!m.coords || mvManOk(), needLoc = m.needLoc && rules.loc;
+    ok = (rules.photo ? hasPhoto : true) && (needLoc ? hasLoc : true) && (hasPhoto || (m.needLoc && hasLoc));
+  } else if (m.mode === "done") ok = !m.blocked;
+  b.disabled = !ok || m.sub;
+}
+async function mvSubmit() {
+  const m = mvS();
+  if (m.sub || $("mvVSub").disabled) return;
+  m.sub = true; $("mvVSub").disabled = true;
+  const pl = $("mvVPlace"), place = pl ? mvNorm(pl.value) : "";
+  const base = { opId: crypto.randomUUID(), entryId: crypto.randomUUID(), ts: Date.now() };
+  let op;
+  if (m.mode === "extra") op = Object.assign(base, { type: "mvextra", place: place });
+  else if (m.mode === "exp") op = Object.assign(base, { type: "mvexp", visitId: m.row.id, from: mvNorm($("eFrom").value), mode: mvExpModeVal(), km: mvN("eKm"), freight: mvN("eFr"), food: mvN("eFood"), hotel: mvN("eHotel"), other: mvN("eOther"), total: mvN("eFr") + mvN("eFood") + mvN("eHotel") + mvN("eOther"), photos: m.expPhotos.slice() });
+  else if (m.mode === "shot") op = Object.assign(base, { type: "mvshot", rowId: m.row.id, lat: m.needLoc && m.coords ? m.coords.lat : null, lng: m.needLoc && m.coords ? m.coords.lng : null, manualLoc: m.needLoc && !m.coords && mvManOk() ? mvNorm($("mvManIn").value) : "", photo: S.photo || "" });
+  else op = Object.assign(base, { type: "mvdone", rowId: m.row.id });
+  await outPut(op);   // saved on the phone first, uploads when there is net
+  bgSync();
+  mvSheetClose(); await renderMv();
+  sync();
+}
 
 /* ===== EXPENSE: a completed visit moves here; fill the travel and other expenses for it ===== */
-const mvMoney = n => "₹ " + (Math.round((Number(n) || 0) * 100) / 100);
-async function mvExpData() {
-  const m = mvS(), rows = await mvRowsNow(), mo = todayStr().slice(0, 7) + "-01";
-  const saved = ((m.data && m.data.exp) || []).map(e => Object.assign({}, e));
+const mvDesc = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (Number(a.slNo) || 0) - (Number(b.slNo) || 0);
+/* all saved expenses: what the server sent + a date range fetched on request + expenses still waiting on the phone */
+async function mvExpAll(rows) {
+  const m = mvS(), by = {};
+  ((m.data && m.data.exp) || []).forEach(e => { by[e.visitId] = Object.assign({}, e); });
+  ((m.exFetch && m.exFetch.rows) || []).forEach(e => { by[e.visitId] = Object.assign({}, e); });
   (await outAll()).filter(o => o.type === "mvexp").forEach(o => {
-    if (saved.some(e => e.visitId === o.visitId)) return;
+    if (by[o.visitId]) return;
     const v = rows.find(r => r.id === o.visitId) || {};
-    saved.push({ visitId: o.visitId, slNo: v.slNo, date: v.date || dayKey(o.ts), from: o.from, place: v.place || "", mode: o.mode, km: o.km, freight: o.freight, food: o.food, hotel: o.hotel, other: o.other, total: o.total, photos: [], pendPhotos: (o.photos || []).length, pending: true });
+    by[o.visitId] = { visitId: o.visitId, slNo: v.slNo, date: v.date || dayKey(o.ts), from: o.from, place: v.place || "", mode: o.mode, km: o.km, freight: o.freight, food: o.food, hotel: o.hotel, other: o.other, total: o.total, photos: [], pendPhotos: (o.photos || []).length, pending: true };
   });
-  const have = {}; saved.forEach(e => { have[e.visitId] = true; });
-  const desc = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (Number(a.slNo) || 0) - (Number(b.slNo) || 0);
-  return { todo: rows.filter(r => r.done && !have[r.id]).sort(desc), saved: saved.filter(e => e.date >= mo).sort(desc) };
+  return Object.keys(by).map(k => by[k]);
+}
+/* the date range under the To Fill / Submitted buttons; Submitted without a range = only the last submitted day */
+function mvExRange(saved) {
+  const m = mvS();
+  let f = m.exFrom || m.exTo, t = m.exTo || m.exFrom, auto = false;
+  if (!f && m.exView === "done") { const last = saved.reduce((mx, e) => e.date > mx ? e.date : mx, ""); f = t = last; auto = true; }
+  if (f && t && f > t) { const x = f; f = t; t = x; }
+  return { from: f || "", to: t || "", auto: auto };
+}
+function mvExView(v) { const m = mvS(); m.exView = v; m.exMenu = false; m.msg = ""; renderMv(); }
+function mvExMenu() { const m = mvS(); m.exMenu = !m.exMenu; renderMv(); }
+function mvExSet() { const m = mvS(); m.exFrom = $("exF").value; m.exTo = $("exT").value; m.exMenu = false; renderMv(); }
+function mvExClear() { const m = mvS(); m.exFrom = ""; m.exTo = ""; m.exMenu = false; renderMv(); }
+async function mvExFetch(from, to) {
+  const m = mvS();
+  if (m.exBusy) return;
+  m.exBusy = true;
+  try {
+    const r = await api({ action: "mvExpList", token: S.session.token, from: from, to: to });
+    if (r.auth === false) S.needLogin = true; else if (r.ok) { m.exFetch = { rows: r.exp }; m.exKey = from + "|" + to; } else m.msg = r.message || "Could not load.";
+  } catch (e) { /* offline or weak net */ }
+  m.exBusy = false; if ($("mv").classList.contains("on")) renderMv();
+}
+/* the Submitted list that is on the screen (also what gets exported) */
+async function mvSubmittedView() {
+  const rows = await mvRowsNow(), saved = await mvExpAll(rows), rg = mvExRange(saved);
+  return { rows: rg.from ? saved.filter(e => e.date >= rg.from && e.date <= rg.to) : [], rg: rg };
 }
 async function mvExpHtml() {
-  const d = await mvExpData();
-  let h = "";
-  if (d.todo.length) h += '<div class="dtitle" style="margin:4px 0 8px">TO FILL</div>' + d.todo.map(v =>
-    '<div class="card" style="padding:12px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0;overflow-wrap:anywhere"><div style="font-size:12px;color:var(--mut)">' + (v.slNo !== "" && v.slNo != null ? "#" + esc(v.slNo) + " · " : "") + esc(v.date) + '</div><div style="font-weight:700;margin-top:4px">' + esc(v.place) + '</div></div><button class="btn mini" onclick="mvOpenExp(\'' + esc(v.id) + '\')">＋ Add expense</button></div>').join("");
-  if (d.saved.length) h += '<div class="dtitle" style="margin:12px 0 8px">SAVED THIS MONTH</div>' + d.saved.map(e => {
-    const parts = [["Freight", e.freight], ["Food", e.food], ["Hotel", e.hotel], ["Other", e.other]].filter(x => Number(x[1]) > 0).map(x => x[0] + " " + mvMoney(x[1])).join(" · ");
-    const ph = (e.photos || []).map((u, i) => aLink(u, "📷 " + (i + 1))).join("");
-    return '<div class="card" style="padding:12px 14px;margin-bottom:10px">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mut)"><span>' + (e.slNo !== "" && e.slNo != null ? "#" + esc(e.slNo) + " · " : "") + esc(e.date) + '</span><span class="st yes">' + mvMoney(e.total) + "</span></div>" +
-      '<div style="font-weight:700;margin:6px 0 4px;overflow-wrap:anywhere">' + esc(e.from) + " → " + esc(e.place) + "</div>" +
-      (e.status ? '<div style="margin:2px 0 6px"><span class="st ' + (/settled/i.test(e.status) ? "yes" : /hold/i.test(e.status) ? "no" : "pend") + '">' + esc(e.status) + "</span></div>" : "") +
-      '<div class="sub" style="font-size:12px">' + esc(e.mode) + (Number(e.km) > 0 ? " · " + esc(e.km) + " km" : "") + (parts ? " · " + parts : "") + "</div>" +
-      (ph ? '<div class="aal" style="margin-top:6px">' + ph + "</div>" : "") +
-      (e.pending ? '<div class="sub" style="font-size:12px;margin-top:6px;color:#F0B429">⏳ Waiting to upload' + (e.pendPhotos ? " (" + e.pendPhotos + " photo" + (e.pendPhotos > 1 ? "s" : "") + ")" : "") + "</div>" : "") + "</div>";
+  const m = mvS(), rows = await mvRowsNow(), saved = await mvExpAll(rows), rg = mvExRange(saved);
+  let h = '<div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;font-size:12px;color:var(--mut)"><input type="date" id="exF" value="' + esc(m.exFrom) + '" onchange="mvExSet()" style="margin:0;flex:1;min-width:0;padding:8px"><span>to</span><input type="date" id="exT" value="' + esc(m.exTo) + '" onchange="mvExSet()" style="margin:0;flex:1;min-width:0;padding:8px">' + (m.exFrom || m.exTo ? '<button class="btn ghost mini" onclick="mvExClear()">✕</button>' : "") + "</div>";
+  const loadedFrom = (m.data && m.data.from) || todayStr().slice(0, 7) + "-01";
+  if (m.exView === "done" && rg.from && rg.from < loadedFrom && navigator.onLine && m.exKey !== rg.from + "|" + rg.to) { mvExFetch(rg.from, rg.to); h += '<div class="sub" style="margin-bottom:8px">Loading…</div>'; }
+  if (m.exView === "todo") {
+    const have = {}; saved.forEach(e => { have[e.visitId] = true; });
+    const todo = rows.filter(r => r.done && !have[r.id] && (!rg.from || (r.date >= rg.from && r.date <= rg.to))).sort(mvDesc);
+    if (!todo.length) return h + infoCard(rg.from ? "Nothing to fill in this date range." : "Nothing to fill. When you complete a visit it comes here so you can add its expense.");
+    const days = {}; todo.forEach(v => { (days[v.date] = days[v.date] || []).push(v); });
+    return h + Object.keys(days).sort().reverse().map(d => '<div class="mvday"><div class="mvdh"><span>' + esc(mvDayLabel(d)) + (d === todayStr() ? " · Today" : "") + "</span><span>" + days[d].length + " visit" + (days[d].length > 1 ? "s" : "") + "</span></div>" +
+      days[d].map(v => '<div class="mvdr"><span class="mvn">' + (v.slNo !== "" && v.slNo != null ? "#" + esc(v.slNo) : "") + '</span><span class="mvp">' + esc(v.place) + '</span><button class="btn mini" onclick="mvOpenExp(\'' + esc(v.id) + '\')">＋ Add expense</button></div>').join("") + "</div>").join("");
+  }
+  // Submitted
+  const list = rg.from ? saved.filter(e => e.date >= rg.from && e.date <= rg.to).sort(mvDesc) : [];
+  if (!rg.from) return h + infoCard("No expense submitted yet.");
+  h += '<div class="sub" style="font-size:12px;margin-bottom:8px">' + (rg.auto ? "Last submitted day: " + esc(mvDayLabel(rg.from)) + ". Pick a date range above to see more." : esc(mvDayLabel(rg.from)) + (rg.to !== rg.from ? " – " + esc(mvDayLabel(rg.to)) : "")) + "</div>";
+  if (!list.length) return h + infoCard("No submitted expense in this date range.");
+  const days = {}; list.forEach(e => { (days[e.date] = days[e.date] || []).push(e); });
+  h += Object.keys(days).sort().reverse().map(d => {
+    const sum = days[d].reduce((s, e) => s + (Number(e.total) || 0), 0);
+    return '<div class="mvday"><div class="mvdh"><span>' + esc(mvDayLabel(d)) + (d === todayStr() ? " · Today" : "") + "</span><span>" + mvMoney(sum) + "</span></div>" + days[d].map(e => {
+      const parts = [["Freight", e.freight], ["Food", e.food], ["Hotel", e.hotel], ["Other", e.other]].filter(x => Number(x[1]) > 0).map(x => x[0] + " " + mvMoney(x[1])).join(" · ");
+      const links = (e.photos || []).map((u, i) => aLink(u, "📷 " + (i + 1))).join("") + (e.image ? aLink(e.image, "📄 File") : "");
+      return '<div class="mvdr" style="align-items:flex-start"><span class="mvn">' + (e.slNo !== "" && e.slNo != null ? "#" + esc(e.slNo) : "") + '</span><div style="flex:1;min-width:0;overflow-wrap:anywhere"><div class="mvp">' + esc(e.from) + " → " + esc(e.place) + "</div>" +
+        '<div class="sub" style="font-size:12px">' + esc(e.mode) + (Number(e.km) > 0 ? " · " + esc(e.km) + " km" : "") + (parts ? " · " + parts : "") + "</div>" +
+        (e.status ? '<span class="st ' + (/settled/i.test(e.status) ? "yes" : /hold/i.test(e.status) ? "no" : "pend") + '">' + esc(e.status) + "</span> " : "") +
+        (links ? '<div class="aal" style="margin-top:4px">' + links + "</div>" : "") +
+        (e.pending ? '<div class="sub" style="font-size:12px;color:#F0B429">⏳ Waiting to upload' + (e.pendPhotos ? " (" + e.pendPhotos + " photo" + (e.pendPhotos > 1 ? "s" : "") + ")" : "") + "</div>" : "") + '</div><span class="st yes">' + mvMoney(e.total) + "</span></div>";
+    }).join("") + "</div>";
   }).join("");
-  if (!h) h = infoCard("No expense yet. When you complete a visit it comes here so you can add its expense.");
-  return h;
+  return h + '<div class="card" style="padding:10px 14px;display:flex;justify-content:space-between;font-weight:700"><span>Total · ' + list.length + " expense" + (list.length > 1 ? "s" : "") + "</span><span>" + mvMoney(list.reduce((s, e) => s + (Number(e.total) || 0), 0)) + "</span></div>";
 }
+
+/* the expense form of one completed visit */
 const mvInp = "width:100%;padding:12px;border-radius:10px;font-size:15px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3);margin-bottom:10px";
 const mvRo = 'class="card" style="padding:10px 12px;margin:0 0 10px;overflow-wrap:anywhere"';
 async function mvOpenExp(id) {
@@ -1645,105 +1812,160 @@ async function mvOpenExp(id) {
 const mvN = i => Math.max(0, Number($(i) ? $(i).value : 0) || 0);
 function mvExpCalc() { const t = mvN("eFr") + mvN("eFood") + mvN("eHotel") + mvN("eOther"); $("eTotal").textContent = mvMoney(t); mvCheck(); }
 function mvExpMode() { $("eModeOther").style.display = $("eMode").value === "__other" ? "" : "none"; mvCheck(); }
-const mvExpModeVal = () => { const v = $("eMode").value; return v === "__other" ? ($("eModeOther").value || "").replace(/\s+/g, " ").trim() : v; };
+const mvExpModeVal = () => { const v = $("eMode").value; return v === "__other" ? mvNorm($("eModeOther").value) : v; };
 function mvThumbs() {
   const m = mvS(), box = $("eThumbs");
   if (box) box.innerHTML = m.expPhotos.map((p, i) => '<span style="position:relative;display:inline-block;margin:0 8px 8px 0"><img src="' + p + '" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px"><button class="btn ghost mini" style="position:absolute;top:-8px;right:-8px;padding:0 6px" onclick="mvPhotoDel(' + i + ')">✕</button></span>').join("");
 }
 function mvPhotoDel(i) { mvS().expPhotos.splice(i, 1); mvThumbs(); }
 
-/* Capture: photo (as many as needed) and, only the first time, the location */
-const mvCapBtn = rules => '<div style="text-align:center;margin:4px 0 14px"><button type="button" class="cap" onclick="S.camFor=\'mv\';takePhoto()">📷 ' + (rules.photo ? "Take photo" : "Take photo (optional)") + '</button><br><img id="mvPrev" alt="" style="display:none;max-width:60%;border-radius:10px;margin-top:10px"></div>';
-async function mvOpenShot(id) {
-  const m = mvS(), row = (await mvRowsNow()).find(r => r.id === id);
-  if (!row || m.pin) return;
-  const rules = mvRulesNow(), hasLoc = !!row.loc || !!row.pendLoc, n = (row.photos || []).length + (row.pendPhotos || 0);
-  m.mode = "shot"; m.row = row; m.coords = null; m.needLoc = !hasLoc; m.sub = false; S.photo = null; S.camFor = "mv";
-  mvSheetOpen('<div class="dtitle" style="margin-top:0">CAPTURE</div><div class="sub" style="margin-bottom:6px"><b>' + esc(row.place) + "</b></div>" +
-    '<div class="sub" style="margin-bottom:10px;font-size:12px">' + n + " photo" + (n === 1 ? "" : "s") + " saved · " + (hasLoc ? "location saved ✓ (taken only once)" : "location not taken yet") + "</div>" +
-    mvCapBtn(rules) +
-    (m.needLoc ? '<div id="mvManLoc" style="display:none;margin-bottom:12px"><div class="sub" style="color:#F0B429;text-align:center;margin-bottom:8px">Unable to take location, kindly type manually</div><input id="mvManIn" type="text" maxlength="80" placeholder="Type your area / place name" autocomplete="off" oninput="mvCheck()" style="margin-bottom:0"></div>' : "") +
-    '<button class="btn" id="mvVSub" onclick="mvSubmit()" disabled>Save</button>' +
-    '<div class="sub" id="mvGps" style="text-align:center;margin-top:12px">' + (m.needLoc && rules.loc ? "Finding your location…" : "") + "</div>" +
-    '<div class="sub" style="text-align:center;font-size:12px;margin-top:6px">You can capture again for more photos.</div>' + mvClose);
-  if (m.needLoc) mvLocStart();
-  mvCheck();
-}
-const mvManOk = () => { const b = $("mvManLoc"); return !!b && b.style.display === "block" && ($("mvManIn").value || "").replace(/\s+/g, " ").trim().length >= 3; };
-function mvLocStart() {
-  const m = mvS(), rules = mvRulesNow();
-  clearTimeout(m.locT); m.coords = null;
-  const gps = () => $("mvGps");
-  const showMan = () => { if (!m.coords && rules.loc && $("mvManLoc")) { $("mvManLoc").style.display = "block"; mvCheck(); } };
-  if (!navigator.geolocation) { if (gps()) gps().textContent = "This phone does not support location."; showMan(); return; }
-  const ok = pos => { clearTimeout(m.locT); m.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }; if (gps()) gps().textContent = "Location ready ✓"; if ($("mvManLoc")) { $("mvManLoc").style.display = "none"; $("mvManIn").value = ""; } mvCheck(); };
-  // first 30 seconds: automatic, exactly like Attendance; after that the person can type the area
-  m.locT = setTimeout(() => { if (!m.coords && rules.loc) { if (gps()) gps().textContent = "Location not found."; showMan(); } }, 30000);
-  navigator.geolocation.getCurrentPosition(ok, () => {}, { enableHighAccuracy: false, timeout: 4000, maximumAge: 300000 });
-  navigator.geolocation.getCurrentPosition(ok, err => {
-    if (m.coords) return;
-    if (gps() && rules.loc) gps().textContent = err && err.code === 1 ? "Location permission is off. Please allow location for this app." : "Location not found.";
-    if (err && err.code === 3) showMan();
-  }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
-}
-function mvPhotoDone() {
-  const m = mvS();
-  if (m.mode === "exp") { if (S.photo && m.expPhotos.length < 6) m.expPhotos.push(S.photo); S.photo = null; mvThumbs(); return; }
-  const p = $("mvPrev"); if (p && S.photo) { p.src = S.photo; p.style.display = "block"; } mvCheck(); }
-
-/* Complete: locks the visit */
-async function mvOpenDone(id) {
-  const m = mvS(), row = (await mvRowsNow()).find(r => r.id === id);
-  if (!row || m.pin) return;
-  const rules = mvRulesNow(), n = (row.photos || []).length + (row.pendPhotos || 0), hasLoc = !!row.loc || !!row.pendLoc;
-  m.mode = "done"; m.row = row; m.sub = false;
-  m.blocked = rules.photo && n === 0 ? "Capture at least one photo first." : (rules.loc && !hasLoc ? "Capture the location first." : "");
-  mvSheetOpen('<div class="dtitle" style="margin-top:0">COMPLETE VISIT</div>' +
-    '<div class="sub" style="margin-bottom:10px">📷 ' + n + " photo" + (n === 1 ? "" : "s") + " · 📍 " + (hasLoc ? "location saved" : "no location") + "</div>" +
-    (row.status === "Planned"
-      ? '<label>Place name</label><input id="mvVPlace" list="mvPlaces" maxlength="120" autocomplete="off" value="' + esc(row.place) + '" oninput="mvCheck()"><div id="mvReasonBox" style="display:none"><label>Reason for changing the place</label><input id="mvVReason" maxlength="200" placeholder="Why is the place different?" autocomplete="off" oninput="mvCheck()"></div>'
-      : '<div style="font-weight:700;margin-bottom:10px">' + esc(row.place) + "</div>") +
-    (m.blocked ? '<div class="msg" style="margin-bottom:10px">' + esc(m.blocked) + "</div>" : "") +
-    '<div class="sub" style="font-size:12px;margin-bottom:10px">Once completed, this visit is locked and cannot be changed.</div>' +
-    '<button class="btn" id="mvVSub" onclick="mvSubmit()" disabled>✔ Complete visit</button>' + mvClose);
-  mvCheck();
-}
-
-function mvCheck() {
-  const m = mvS(), b = $("mvVSub");
-  if (!b || !m.mode) return;
-  const rules = mvRulesNow(), pl = $("mvVPlace"), place = pl ? (pl.value || "").replace(/\s+/g, " ").trim() : "";
-  let ok = true;
-  if (m.mode === "extra") ok = place.length >= 2;
-  else if (m.mode === "exp") ok = ($("eFrom").value || "").replace(/\s+/g, " ").trim().length >= 2 && mvExpModeVal().length >= 2;
-  else if (m.mode === "shot") {
-    const hasPhoto = !!S.photo, hasLoc = !!m.coords || mvManOk(), needLoc = m.needLoc && rules.loc;
-    ok = (rules.photo ? hasPhoto : true) && (needLoc ? hasLoc : true) && (hasPhoto || (m.needLoc && hasLoc));
-  } else if (m.mode === "done") {
-    ok = !m.blocked;
-    if (pl) {
-      const changed = place.toLowerCase() !== String(m.row.place).trim().toLowerCase();
-      $("mvReasonBox").style.display = changed ? "" : "none";
-      if (place.length < 2 || (changed && ($("mvVReason").value || "").trim().length < 3)) ok = false;
+/* ===== EXPORT of the Submitted list: Image, PDF or Excel (downloaded, and a copy goes to Drive; its link is written in "Expense Image") ===== */
+const MV_COLS = [["Sl No", 56, "l"], ["Date", 118, "l"], ["From Place", 190, "l"], ["Visit Place", 190, "l"], ["Mode", 100, "l"], ["KM", 66, "r"], ["Freight", 92, "r"], ["Food", 82, "r"], ["Hotel", 82, "r"], ["Other", 82, "r"], ["Total", 104, "r"]];
+const mvCell = (e, i) => [e.slNo, e.date, e.from, e.place, e.mode, e.km, e.freight, e.food, e.hotel, e.other, e.total][i];
+function mvSums(rows) { const s = { n: rows.length, km: 0, fr: 0, fo: 0, ho: 0, ot: 0, tot: 0 }; rows.forEach(e => { s.km += +e.km || 0; s.fr += +e.freight || 0; s.fo += +e.food || 0; s.ho += +e.hotel || 0; s.ot += +e.other || 0; s.tot += +e.total || 0; }); Object.keys(s).forEach(k => { s[k] = Math.round(s[k] * 100) / 100; }); return s; }
+/* pages of the report drawn on canvases (white paper, dark text) */
+function mvPages(rows, meta, perPage) {
+  const W = 1240, M = 40, RH = 40, HEAD = 190, pages = [], n = Math.max(1, Math.ceil(rows.length / perPage)), s = mvSums(rows);
+  for (let p = 0; p < n; p++) {
+    const part = rows.slice(p * perPage, (p + 1) * perPage), last = p === n - 1, H = HEAD + part.length * RH + (last ? 70 : 0) + 40;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#14120E"; x.font = "bold 30px Arial"; x.textAlign = "left"; x.fillText("Expense Report", M, 56);
+    x.font = "18px Arial"; x.fillStyle = "#333"; x.fillText(meta.name + "   ·   " + meta.range, M, 90);
+    x.fillStyle = "#777"; x.font = "14px Arial"; x.fillText("Jay Baba Bakreswar Rice Mill Pvt. Ltd   ·   created " + meta.when + (n > 1 ? "   ·   page " + (p + 1) + " of " + n : ""), M, 116);
+    let y = 140; x.fillStyle = "#F0B429"; x.fillRect(M, y, W - 2 * M, 38);
+    let cx = M; x.fillStyle = "#14120E"; x.font = "bold 15px Arial";
+    MV_COLS.forEach(col => { x.textAlign = col[2] === "r" ? "right" : "left"; x.fillText(col[0], col[2] === "r" ? cx + col[1] - 8 : cx + 8, y + 25); cx += col[1]; });
+    y += 38; x.font = "15px Arial";
+    part.forEach((e, ri) => {
+      if (ri % 2) { x.fillStyle = "#F7F3E8"; x.fillRect(M, y, W - 2 * M, RH); }
+      x.fillStyle = "#222"; cx = M;
+      MV_COLS.forEach((col, i) => {
+        let v = mvCell(e, i); v = typeof v === "number" ? String(Math.round(v * 100) / 100) : String(v == null ? "" : v);
+        while (v.length > 1 && x.measureText(v).width > col[1] - 14) v = v.slice(0, -2) + "…";
+        x.textAlign = col[2] === "r" ? "right" : "left"; x.fillText(v, col[2] === "r" ? cx + col[1] - 8 : cx + 8, y + 26); cx += col[1];
+      });
+      y += RH; x.strokeStyle = "#E4DDC8"; x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke();
+    });
+    if (last) {
+      y += 6; x.fillStyle = "#14120E"; x.fillRect(M, y, W - 2 * M, 44); x.fillStyle = "#F0B429"; x.font = "bold 16px Arial";
+      const tot = [s.n + " expenses", "", "", "", "", s.km, s.fr, s.fo, s.ho, s.ot, s.tot]; cx = M;
+      MV_COLS.forEach((col, i) => { x.textAlign = col[2] === "r" ? "right" : "left"; x.fillText(i === 0 ? "Total" : (i === 2 ? s.n + " expenses" : String(tot[i] === "" ? "" : tot[i])), col[2] === "r" ? cx + col[1] - 8 : cx + 8, y + 29); cx += col[1]; });
     }
+    pages.push(c);
   }
-  b.disabled = !ok || m.sub;
+  return pages;
 }
-async function mvSubmit() {
+const mvDataUrlBytes = u => { const b = atob(u.split(",")[1]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+const mvB64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+/* a small PDF writer: every page is one JPEG picture of the report */
+function mvPdf(pages) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const push = u => { parts.push(u); len += u.length; }, str = s => push(enc.encode(s));
+  str("%PDF-1.4\n");
+  const N = pages.length, kids = pages.map((_, i) => (3 + 3 * i) + " 0 R").join(" ");
+  offs[1] = len; str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  offs[2] = len; str("2 0 obj\n<< /Type /Pages /Kids [" + kids + "] /Count " + N + " >>\nendobj\n");
+  pages.forEach((pg, i) => {
+    const po = 3 + 3 * i, co = po + 1, io = po + 2, w = 555, h = Math.round(pg.h * (w / pg.w) * 100) / 100, y = Math.round((842 - 20 - h) * 100) / 100;
+    const content = "q " + w + " 0 0 " + h + " 20 " + y + " cm /Im0 Do Q";
+    offs[po] = len; str(po + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 " + io + " 0 R >> >> /Contents " + co + " 0 R >>\nendobj\n");
+    offs[co] = len; str(co + " 0 obj\n<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream\nendobj\n");
+    offs[io] = len; str(io + " 0 obj\n<< /Type /XObject /Subtype /Image /Width " + pg.w + " /Height " + pg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + pg.bytes.length + " >>\nstream\n");
+    push(pg.bytes); str("\nendstream\nendobj\n");
+  });
+  const total = 3 + 3 * N, xref = len;
+  let x = "xref\n0 " + total + "\n0000000000 65535 f \n";
+  for (let i = 1; i < total; i++) x += String(offs[i]).padStart(10, "0") + " 00000 n \n";
+  str(x + "trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
+  const out = new Uint8Array(len); let o = 0; parts.forEach(u => { out.set(u, o); o += u.length; });
+  return out;
+}
+/* a small .xlsx writer (a zip of XML files, stored without compression) */
+const mvCrcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const mvCrc = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = mvCrcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function mvZip(files) {
+  const enc = new TextEncoder(), chunks = [], cen = [], u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+  let off = 0;
+  files.forEach(f => {
+    const nm = enc.encode(f.name), data = enc.encode(f.text), crc = mvCrc(data), sz = data.length;
+    const lh = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(nm.length), ...u16(0)]);
+    chunks.push(lh, nm, data); cen.push({ nm: nm, crc: crc, sz: sz, off: off }); off += lh.length + nm.length + sz;
+  });
+  let csz = 0;
+  cen.forEach(c => {
+    const h = new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c.crc), ...u32(c.sz), ...u32(c.sz), ...u16(c.nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(c.off)]);
+    chunks.push(h, c.nm); csz += h.length + c.nm.length;
+  });
+  chunks.push(new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(cen.length), ...u16(cen.length), ...u32(csz), ...u32(off), ...u16(0)]));
+  let n = 0; chunks.forEach(c => { n += c.length; });
+  const out = new Uint8Array(n); let o = 0; chunks.forEach(c => { out.set(c, o); o += c.length; });
+  return out;
+}
+function mvXlsx(matrix, boldRows, widths) {
+  const X = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const colL = i => String.fromCharCode(65 + i);
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join("") + "</cols><sheetData>" +
+    matrix.map((row, ri) => '<row r="' + (ri + 1) + '">' + row.map((v, ci) => {
+      const ref = colL(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : (boldRows.indexOf(ri) >= 0 ? ' s="2"' : "");
+      if (v === "" || v == null) return '<c r="' + ref + '"' + st + "/>";
+      return typeof v === "number" ? '<c r="' + ref + '"' + st + "><v>" + v + "</v></c>" : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t>' + X(v) + "</t></is></c>";
+    }).join("") + "</row>").join("") + "</sheetData></worksheet>";
+  const NS = "http://schemas.openxmlformats.org/";
+  return mvZip([
+    { name: "[Content_Types].xml", text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="' + NS + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: "_rels/.rels", text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + NS + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: "xl/workbook.xml", text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + NS + 'officeDocument/2006/relationships"><sheets><sheet name="Expense" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: "xl/_rels/workbook.xml.rels", text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + NS + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + NS + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: "xl/styles.xml", text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="' + NS + 'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0B429"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>' },
+    { name: "xl/worksheets/sheet1.xml", text: sheet }
+  ]);
+}
+function mvDownload(file) {
+  const a = document.createElement("a"), url = URL.createObjectURL(new Blob([file.bytes], { type: file.mime }));
+  a.href = url; a.download = file.name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+}
+/* builds the file of the chosen kind from the Submitted list */
+function mvBuildFile(kind, rows, meta) {
+  const sorted = rows.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.slNo) || 0) - (Number(b.slNo) || 0)), base = "Expense_" + meta.name.replace(/[^A-Za-z0-9]+/g, "_") + "_" + meta.fromTo;
+  if (kind === "xlsx") {
+    const s = mvSums(sorted), m = [MV_COLS.map(c => c[0]), ...sorted.map(e => MV_COLS.map((c, i) => { const v = mvCell(e, i); return v === undefined || v === null ? "" : (i === 0 ? (Number(v) || v) : v); })), ["Total", "", s.n + " expenses", "", "", s.km, s.fr, s.fo, s.ho, s.ot, s.tot]];
+    return { bytes: mvXlsx(m, [m.length - 1], [8, 13, 22, 22, 12, 8, 11, 10, 10, 10, 12]), mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ext: "xlsx", name: base + ".xlsx" };
+  }
+  if (kind === "pdf") {
+    const pg = mvPages(sorted, meta, 34).map(c => { const u = c.toDataURL("image/jpeg", 0.92); return { w: c.width, h: c.height, bytes: mvDataUrlBytes(u) }; });
+    return { bytes: mvPdf(pg), mime: "application/pdf", ext: "pdf", name: base + ".pdf" };
+  }
+  const c = mvPages(sorted, meta, 250)[0];
+  return { bytes: mvDataUrlBytes(c.toDataURL("image/png")), mime: "image/png", ext: "png", name: base + ".png" };
+}
+function mvExMenuClose() { mvS().exMenu = false; }
+async function mvExport(kind) {
   const m = mvS();
-  if (m.sub || $("mvVSub").disabled) return;
-  m.sub = true; $("mvVSub").disabled = true;
-  const pl = $("mvVPlace"), place = pl ? (pl.value || "").replace(/\s+/g, " ").trim() : "";
-  const base = { opId: crypto.randomUUID(), entryId: crypto.randomUUID(), ts: Date.now() };
-  let op;
-  if (m.mode === "extra") op = Object.assign(base, { type: "mvextra", place: place });
-  else if (m.mode === "exp") op = Object.assign(base, { type: "mvexp", visitId: m.row.id, from: ($("eFrom").value || "").replace(/\s+/g, " ").trim(), mode: mvExpModeVal(), km: mvN("eKm"), freight: mvN("eFr"), food: mvN("eFood"), hotel: mvN("eHotel"), other: mvN("eOther"), total: mvN("eFr") + mvN("eFood") + mvN("eHotel") + mvN("eOther"), photos: m.expPhotos.slice() });
-  else if (m.mode === "shot") op = Object.assign(base, { type: "mvshot", rowId: m.row.id, lat: m.needLoc && m.coords ? m.coords.lat : null, lng: m.needLoc && m.coords ? m.coords.lng : null, manualLoc: m.needLoc && !m.coords && mvManOk() ? ($("mvManIn").value || "").replace(/\s+/g, " ").trim() : "", photo: S.photo || "" });
-  else op = Object.assign(base, { type: "mvdone", rowId: m.row.id, place: pl ? place : "", reason: $("mvVReason") ? ($("mvVReason").value || "").replace(/\s+/g, " ").trim() : "" });
-  await outPut(op);   // saved on the phone first, uploads when there is net
-  bgSync();
-  mvSheetClose(); await renderMv();
-  sync();
+  m.exMenu = false;
+  if (!navigator.onLine) { m.msg = "Internet connection is needed to export (a copy is saved in Drive and its link goes in the Sheet)."; renderMv(); return; }
+  const v = await mvSubmittedView();
+  if (!v.rows.length) { m.msg = "No submitted expense in this date range."; renderMv(); return; }
+  if (kind === "png" && v.rows.length > 250) { m.msg = "Too many expenses for one image. Choose PDF or Excel, or a shorter date range."; renderMv(); return; }
+  m.msg = "Preparing the file…"; await renderMv();
+  try {
+    const a = v.rg.from, b = v.rg.to, meta = { name: (S.session.profile && S.session.profile.name) || "Employee", range: mvDayLabel(a) + (b !== a ? " – " + mvDayLabel(b) : ""), fromTo: a + (b !== a ? "_to_" + b : ""), when: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) };
+    const file = mvBuildFile(kind, v.rows, meta);
+    mvDownload(file);
+    const ids = v.rows.filter(e => !e.pending).map(e => e.visitId);
+    const r = await api({ action: "mvExpFile", token: S.session.token, ext: file.ext, data: mvB64(file.bytes), visitIds: ids });
+    if (r.auth === false) { S.needLogin = true; return; }
+    if (r.ok) {
+      m.msg = "File downloaded. A copy is saved and its link is written in the Sheet (" + r.updated + " expense" + (r.updated === 1 ? "" : "s") + ").";
+      const upd = x => { if (ids.indexOf(x.visitId) >= 0) x.image = r.link; };
+      ((m.data && m.data.exp) || []).forEach(upd); ((m.exFetch && m.exFetch.rows) || []).forEach(upd);
+      if (m.data) await kvSet("mv", m.data);
+    } else m.msg = "File downloaded, but the copy could not be saved: " + (r.message || "error");
+  } catch (e) { m.msg = "Could not create the file: " + e.message; }
+  renderMv();
 }
 
 /* ===== FULL SCREEN (phones turn to landscape; on a computer it simply fills the screen) ===== */
