@@ -148,6 +148,9 @@ input[type=date]{color-scheme:dark}
 .bagt td.nw{white-space:nowrap}
 .bagt td.dl{color:#8FDB9C;font-weight:700}
 .st.ext{background:#2B5C8A;color:#fff}
+.mvhead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.mvhead .btn:first-child{justify-self:start}
+.mvhead .btn:last-child{justify-self:end}
 .mvtitle{flex:1;text-align:center;font-weight:800;letter-spacing:1px;color:var(--gold);font-size:14px}
 .mvday{background:rgba(240,180,41,.07);border:1px solid rgba(240,180,41,.28);border-radius:14px;padding:4px 12px 2px;margin-bottom:14px}
 .mvdh{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:var(--gold);padding:8px 0 8px}
@@ -321,11 +324,10 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
   </div>
 
   <div id="mv" class="screen">
-    <div class="dhead">
+    <div class="dhead mvhead">
       <button class="btn ghost mini" onclick="show('home');render()">← Back</button>
       <div class="mvtitle">MARKET VISIT</div>
       <button class="btn ghost mini" id="mvRef" onclick="mvRefresh()">⟳ Refresh</button>
-      <span class="dots" onclick="openInfo('mv',1)">⋮</span>
     </div>
     <div id="mvBody"></div>
   </div>
@@ -1520,15 +1522,22 @@ async function renderMv() {
   let h = '<div style="display:flex;gap:8px;margin-bottom:8px">' +
     '<button class="btn ghost' + (m.tab === "visit" ? " on" : "") + '" style="flex:1;width:auto;padding:12px 8px;font-size:14px" onclick="mvTab(\'visit\')">Sales Visit</button>' +
     '<button class="btn ghost' + (m.tab === "exp" ? " on" : "") + '" style="flex:1;width:auto;padding:12px 8px;font-size:14px" onclick="mvTab(\'exp\')">Expense</button></div>';
-  const left = m.tab === "visit" ? '<button class="btn mini" onclick="mvOpenPlan()">＋ Plan visits</button>'
-    : '<button class="btn ghost mini' + (m.exView === "todo" ? " on" : "") + '" onclick="mvExView(\'todo\')">To Fill</button><button class="btn ghost mini' + (m.exView === "done" ? " on" : "") + '" onclick="mvExView(\'done\')">Submitted</button>' +
-      (m.exView === "done" && own ? '<span style="position:relative"><button class="btn ghost mini" onclick="mvExMenu()">Export ▾</button>' + (m.exMenu ? '<div class="mvmenu"><button onclick="mvExport(\'png\')">Image</button><button onclick="mvExport(\'pdf\')">PDF</button><button onclick="mvExport(\'xlsx\')">Excel</button></div>' : "") + "</span>" : "");
-  h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><div style="display:flex;gap:6px;align-items:center">' + left + "</div>" +
-    (tgt ? "" : '<button class="btn ghost mini" onclick="mvPinOpen()">🔑 M-PIN</button>') + "</div>";
-  if (tgt) h += '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><span style="font-size:13px">Viewing: <b>' + esc(tgt.name) + '</b></span><button class="btn ghost mini" onclick="mvPinExit()">✕ Exit</button></div>';
-  else if (m.pinOpen) h += '<div style="display:flex;gap:8px;margin-bottom:12px"><input id="mvPinIn" type="password" inputmode="numeric" maxlength="4" placeholder="4 digit M-PIN" autocomplete="off" style="margin:0;flex:1"><button class="btn mini" onclick="mvPinGo()">Open</button><button class="btn ghost mini" onclick="mvPinCancel()">Cancel</button></div>';
-  if (m.msg) h += '<div class="msg" style="margin-bottom:10px">' + esc(m.msg) + "</div>";
-  if (m.tab === "exp") h += m.pin ? infoCard("Expense is not available while viewing someone else's list.") : await mvExpHtml();
+  const dots = '<span class="dots" onclick="openInfo(\'mv\',1)">⋮</span>';
+  const pinBtn = tgt ? "" : '<button class="btn ghost mini" onclick="mvPinOpen()">🔑 M-PIN</button>';
+  const clr = m.tab === "exp" && (m.exFrom || m.exTo) ? '<button class="btn ghost mini" style="margin-left:auto" onclick="mvExClear()">✕ Clear dates</button>' : "";
+  let mid = "", expMid = "";
+  if (tgt) mid += '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><span style="font-size:13px">Viewing: <b>' + esc(tgt.name) + '</b></span><button class="btn ghost mini" onclick="mvPinExit()">✕ Exit</button></div>';
+  else if (m.pinOpen) mid += '<div style="display:flex;gap:8px;margin-bottom:12px"><input id="mvPinIn" type="password" inputmode="numeric" maxlength="4" placeholder="4 digit M-PIN" autocomplete="off" style="margin:0;flex:1"><button class="btn mini" onclick="mvPinGo()">Open</button><button class="btn ghost mini" onclick="mvPinCancel()">Cancel</button></div>';
+  if (m.msg) mid += '<div class="msg" style="margin-bottom:10px">' + esc(m.msg) + "</div>";
+  if (m.tab === "visit") {
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><button class="btn mini" onclick="mvOpenPlan()">＋ Plan visits</button><div style="display:flex;gap:2px;align-items:center">' + pinBtn + dots + "</div></div>" + mid;
+  } else {
+    const sb = v => 'style="flex:1;width:auto;padding:12px 8px;font-size:14px" onclick="mvExView(\'' + v + '\')"';
+    h += '<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ghost' + (m.exView === "todo" ? " on" : "") + '" ' + sb("todo") + '>To Fill</button><button class="btn ghost' + (m.exView === "done" ? " on" : "") + '" ' + sb("done") + '>Submitted</button></div>';
+    if (pinBtn || clr) expMid = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">' + pinBtn + clr + "</div>";
+    expMid += mid;
+  }
+  if (m.tab === "exp") h += m.pin ? '<div style="display:flex;justify-content:flex-end;margin-bottom:6px">' + dots + "</div>" + mid + infoCard("Expense is not available while viewing someone else's list.") : await mvExpHtml(dots, expMid);
   else if (m.pin && !m.other) h += infoCard("Loading…");
   else {
     // the screen shows only today's visits; earlier days of this month, finished visits and coming plans open from the buttons below
@@ -1754,9 +1763,11 @@ async function mvSubmittedView() {
   const rows = await mvRowsNow(), saved = await mvExpAll(rows), rg = mvExRange(saved);
   return { rows: rg.from ? saved.filter(e => e.date >= rg.from && e.date <= rg.to) : [], rg: rg };
 }
-async function mvExpHtml() {
+async function mvExpHtml(dots, mid) {
   const m = mvS(), rows = await mvRowsNow(), saved = await mvExpAll(rows), rg = mvExRange(saved);
-  let h = '<div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;font-size:12px;color:var(--mut)"><input type="date" id="exF" value="' + esc(m.exFrom) + '" onchange="mvExSet()" style="margin:0;flex:1;min-width:0;padding:8px"><span>to</span><input type="date" id="exT" value="' + esc(m.exTo) + '" onchange="mvExSet()" style="margin:0;flex:1;min-width:0;padding:8px">' + (m.exFrom || m.exTo ? '<button class="btn ghost mini" onclick="mvExClear()">✕</button>' : "") + "</div>";
+  const dst = 'margin:0;flex:1;min-width:0;padding:7px 4px;font-size:12px';
+  const exBtn = m.exView === "done" ? '<span style="position:relative"><button class="btn ghost mini" onclick="mvExMenu()">Export ▾</button>' + (m.exMenu ? '<div class="mvmenu" style="left:auto;right:0"><button onclick="mvExport(\'png\')">Image</button><button onclick="mvExport(\'pdf\')">PDF</button><button onclick="mvExport(\'xlsx\')">Excel</button></div>' : "") + "</span>" : "";
+  let h = '<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)"><input type="date" id="exF" value="' + esc(m.exFrom) + '" onchange="mvExSet()" style="' + dst + '"><span>to</span><input type="date" id="exT" value="' + esc(m.exTo) + '" onchange="mvExSet()" style="' + dst + '">' + exBtn + dots + "</div>" + mid;
   const loadedFrom = (m.data && m.data.from) || todayStr().slice(0, 7) + "-01";
   if (m.exView === "done" && rg.from && rg.from < loadedFrom && navigator.onLine && m.exKey !== rg.from + "|" + rg.to) { mvExFetch(rg.from, rg.to); h += '<div class="sub" style="margin-bottom:8px">Loading…</div>'; }
   if (m.exView === "todo") {
