@@ -954,7 +954,7 @@ async function pnSave(gi, ii) {
   const note = ta.value.trim(), task = curDash().pending.groups[gi].task;
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    const r = await api({ action: "taskNote", token: S.session.token, id: it.id, task: task, note: note });
+    const r = await api({ action: "taskNote", token: S.session.token, id: it.id, task: task, date: it.date || "", note: note });
     if (r.auth === false) { S.needLogin = true; render(); return; }
     if (!r.ok) { alert(r.message || "Could not save the note."); btn.disabled = false; btn.textContent = "Save"; return; }
     it.note = r.note || "";
