@@ -76,6 +76,11 @@ details.grp summary::-webkit-details-marker{display:none}
 details.grp summary b{background:var(--gold);color:var(--ink);border-radius:20px;padding:2px 10px;font-size:12px}
 .prow{display:flex;justify-content:space-between;gap:10px;padding:8px 14px;border-top:1px solid rgba(255,255,255,.06);font-size:12px;color:#D8CBA5}
 .prow .late{color:#F4A0A0;font-weight:700}
+.prow .nb{margin-right:auto;background:none;border:1px solid rgba(240,180,41,.4);color:var(--gold);border-radius:12px;padding:1px 9px;font-size:11px;font-weight:600}
+.prow .nb.has{background:rgba(240,180,41,.2)}
+.pnote{padding:0 14px 8px;font-size:11.5px;color:#EADFC0;white-space:pre-wrap;word-break:break-word}
+.pnbox{padding:0 14px 10px}
+.pnbox textarea{width:100%;box-sizing:border-box;min-height:56px;resize:vertical;background:rgba(255,255,255,.06);border:1px solid rgba(240,180,41,.3);border-radius:8px;color:var(--cream);padding:8px;font-size:13px;font-family:inherit}
 .titem{padding:14px;margin-bottom:10px}
 .tcode{font-size:11px;color:var(--mut);margin-bottom:4px}
 .ttext{font-size:14px;margin-bottom:12px;line-height:1.4}
@@ -914,10 +919,51 @@ function offTab(t) {
 function pendHtml(p) {
   if (!p.count) return '<div class="card sub" style="text-align:center">🎉 No pending tasks.</div>';
   return '<div class="sub" style="margin-bottom:8px">Total pending: <b style="color:var(--gold)">' + p.count + "</b></div>" +
-    p.groups.map(g =>
+    p.groups.map((g, gi) =>
       '<details class="grp"><summary><span>' + esc(g.task) + "</span><b>" + g.count + "</b></summary>" +
-      g.items.map(it => '<div class="prow"><span>' + esc(it.id) + '</span><span class="' + (it.late ? "late" : "") + '">' + esc(it.date || "-") + (it.late ? " ⚠" : "") + "</span></div>").join("") +
+      g.items.map((it, ii) => '<div id="pni_' + gi + "_" + ii + '">' + pnInner(gi, ii, it) + "</div>").join("") +
       "</details>").join("");
+}
+
+/* one pending row: ID | Note button | date, then the saved note under it */
+function pnInner(gi, ii, it) {
+  const adm = S.dMode === "admin";   // admin only reads the notes
+  return '<div class="prow"><span>' + esc(it.id) + "</span>" +
+    (adm ? "" : '<button class="nb' + (it.note ? " has" : "") + '" onclick="pnOpen(' + gi + "," + ii + ')">' + (it.note ? "✎ Edit" : "📝 Note") + "</button>") +
+    '<span class="' + (it.late ? "late" : "") + '">' + esc(it.date || "-") + (it.late ? " ⚠" : "") + "</span></div>" +
+    (it.note ? '<div class="pnote">📝 ' + esc(it.note) + "</div>" : "") +
+    '<div class="pnbox" id="pnb_' + gi + "_" + ii + '" style="display:none"></div>';
+}
+function pnItem(gi, ii) { const d = curDash(); return d && d.pending.groups[gi] && d.pending.groups[gi].items[ii]; }
+function pnOpen(gi, ii) {
+  const it = pnItem(gi, ii), box = $("pnb_" + gi + "_" + ii);
+  if (!it || !box) return;
+  if (box.style.display === "block") { box.style.display = "none"; return; }
+  const k = gi + "," + ii;
+  box.innerHTML = '<textarea id="pnt_' + gi + "_" + ii + '" maxlength="300" placeholder="Write a note…">' + esc(it.note || "") + "</textarea>" +
+    '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn mini" id="pns_' + gi + "_" + ii + '" onclick="pnSave(' + k + ')">Save</button>' +
+    '<button class="btn ghost mini" onclick="pnClose(' + k + ')">Cancel</button></div>';
+  box.style.display = "block";
+  $("pnt_" + gi + "_" + ii).focus();
+}
+function pnClose(gi, ii) { const b = $("pnb_" + gi + "_" + ii); if (b) b.style.display = "none"; }
+async function pnSave(gi, ii) {
+  const it = pnItem(gi, ii), ta = $("pnt_" + gi + "_" + ii), btn = $("pns_" + gi + "_" + ii);
+  if (!it || !ta) return;
+  if (!navigator.onLine || !S.session) { alert("Internet connection is needed to save a note."); return; }
+  const note = ta.value.trim(), task = curDash().pending.groups[gi].task;
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const r = await api({ action: "taskNote", token: S.session.token, id: it.id, task: task, note: note });
+    if (r.auth === false) { S.needLogin = true; render(); return; }
+    if (!r.ok) { alert(r.message || "Could not save the note."); btn.disabled = false; btn.textContent = "Save"; return; }
+    it.note = r.note || "";
+    if (S.dMode !== "admin") await kvSet("dash", S.dash);
+    const w = $("pni_" + gi + "_" + ii); if (w) w.innerHTML = pnInner(gi, ii, it);
+  } catch (e) {
+    alert("Could not save the note. Check the internet and try again.");
+    btn.disabled = false; btn.textContent = "Save";
+  }
 }
 
 function dailyHtml(a) {
