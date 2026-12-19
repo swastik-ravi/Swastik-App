@@ -214,6 +214,17 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
 .asr .sv{padding:9px 0;font-size:16px;width:auto}
 .asr .val{grid-column:2 / 5;color:#D8CBA5}
 .asr .val i{font-style:normal;color:var(--mut);font-size:11px}
+.asd.own{margin-bottom:8px}
+.asd.own .asr{border-top:0;grid-template-columns:70px 1fr 1fr 42px}
+.asd.sun{background:rgba(214,69,69,.12)}
+.asd.today{border-color:var(--gold)}
+.adt{line-height:1.2;color:var(--cream)}
+.adt b{display:block;font-size:13px}
+.adt span{font-size:11px;color:var(--mut)}
+.asd.sun .adt b{color:#F4A0A0}
+.asr .sv:disabled{opacity:.3}
+.asr.adm{grid-template-columns:84px 1fr}
+.asr.adm .val{grid-column:2}
 </style>
 </head>
 <body>
@@ -715,6 +726,7 @@ function refreshDash() {
     if (k === "bag") return fetchBag();
     if (k === "att") return loadAdminAtt("ha");
     if (k === "leave") return loadAdminLeave("hl");
+    if (k === "as") return fetchAdminAssam();
   }
   fetchDash(true);
   if (S.dMode === "admin" && S.adm && S.adm.sel) fetchAdminDash(true);
@@ -1216,7 +1228,7 @@ function monthOptions(sel) {   // from October 2026 up to this month, newest fir
 }
 
 /* ===== ADMIN DASHBOARD HUB: a report list slides in from the left over the report; choosing a report closes it ===== */
-const HUB = [["o", "Office Staff"], ["s", "Sales Man"], ["ind", "Individual Dashboard"], ["bag", "Bag Status"], ["att", "Attendance"], ["leave", "Leave"]];
+const HUB = [["o", "Office Staff"], ["s", "Sales Man"], ["ind", "Individual Dashboard"], ["as", "Assam Sale"], ["bag", "Bag Status"], ["att", "Attendance"], ["leave", "Leave"]];
 const hubName = k => (HUB.find(x => x[0] === k) || [0, ""])[1];
 
 function renderAdminDash(d) {
@@ -1277,6 +1289,9 @@ function renderAdminDash(d) {
       '<div class="sub" id="hlSum" style="margin:0 0 10px"></div>' +
       '<div id="hlBody"></div>' +
     "</div>" +
+
+    /* Assam Sale (all users) */
+    '<div id="paneAs" style="display:none"><div id="asAdmTop"></div><div id="asAdmList"></div></div>' +
     "</div>";
   renderOverview();
   renderAdminView();
@@ -1316,11 +1331,13 @@ function hubShow() {
   $("paneBag").style.display = A.rpt === "bag" ? "" : "none";
   $("paneAtt").style.display = A.rpt === "att" ? "" : "none";
   $("paneLeave").style.display = A.rpt === "leave" ? "" : "none";
+  $("paneAs").style.display = A.rpt === "as" ? "" : "none";
   hubSync(); hubInfo();
   if (ov) { $("ovMonth").style.display = A.rpt === "s" ? "" : "none"; renderOverview(); }
   else if (A.rpt === "bag") { renderBag(); if (!S.bag || Date.now() - (S.bag.at || 0) > 600000) fetchBag(); }
   else if (A.rpt === "att") { $("haFrom").value = todayStr(); $("haTo").value = todayStr(); loadAdminAtt("ha"); }   // always starts with today
   else if (A.rpt === "leave") { $("hlFilter").value = ""; loadAdminLeave("hl"); }
+  else if (A.rpt === "as") { renderAdminAssam(); fetchAdminAssam(); }
 }
 
 /* Overall report: one column per person, best first. Office Staff: height = % of tasks done. Sales Man: height = tons. */
@@ -2260,45 +2277,86 @@ async function renderAssam() {
 
   const pend = {};
   (await outAll()).filter(o => o.type === "assam").forEach(o => { pend[o.uid.toUpperCase() + "|" + o.date] = o; });
-  const today = dayKey(Date.now()), groups = [];
-  list.forEach((e, i) => {
-    let g = groups[groups.length - 1];
-    if (!g || g.date !== e.date) { g = { date: e.date, rows: [] }; groups.push(g); }
-    g.rows.push({ e: e, i: i });
-  });
+  const today = dayKey(Date.now());
 
-  body.innerHTML = groups.map(g => {
-    const sun = dayName(g.date) === "Sunday";
-    return '<div class="asd' + (sun ? " sun" : "") + '"' + (g.date === today ? ' id="asToday"' : "") + '><div class="ah">' + esc(dayNum(g.date)) + " · " + esc(dayName(g.date)) + (g.date === today ? " · Today" : "") + "</div>" +
-      g.rows.map(x => {
-        const e = x.e, i = x.i, k = e.id + "|" + e.date, p = pend[e.id.toUpperCase() + "|" + e.date];
-        const nm = '<div><b style="color:var(--cream)">' + esc((e.name || e.id).split(" ")[0]) + "</b></div>";
-        if (e.qty !== null || e.amt !== null) return '<div class="asr">' + nm + '<div class="val">' + esc(e.qty === null ? "-" : e.qty) + " Ton · ₹" + esc(e.amt === null ? "-" : money(e.amt)) + "</div></div>";
-        if (p) return '<div class="asr">' + nm + '<div class="val">' + esc(p.qty) + " Ton · ₹" + esc(money(p.amt)) + " <i>⏳ waiting to upload</i></div></div>";
-        const d = S.asd[k] || {};
-        return '<div class="asr">' + nm +
-          '<input type="number" inputmode="decimal" step="any" min="0" id="aq' + i + '" placeholder="Qty (Ton)" value="' + esc(d.q || "") + '" oninput="asDraft(' + i + ')">' +
-          '<input type="number" inputmode="decimal" step="any" min="0" id="aa' + i + '" placeholder="Amount ₹" value="' + esc(d.a || "") + '" oninput="asDraft(' + i + ')">' +
-          '<button class="btn sv" onclick="asSave(' + i + ')">✓</button></div>';
-      }).join("") + "</div>";
+  /* one line per date of this user: Date | Ton | Amount | ✓ (the list is only as long as the Sheet has been prepared) */
+  body.innerHTML = list.map((e, i) => {
+    const k = e.id + "|" + e.date, p = pend[e.id.toUpperCase() + "|" + e.date], isT = e.date === today;
+    const cls = "asd own" + (dayName(e.date) === "Sunday" ? " sun" : "") + (isT ? " today" : "");
+    const dt = '<div class="adt"><b>' + esc(dayNum(e.date).replace(/\s\d{4}$/, "")) + "</b><span>" + esc(dayName(e.date).slice(0, 3)) + (isT ? " · Today" : "") + "</span></div>";
+    let row;
+    if (e.qty !== null || e.amt !== null) row = dt + '<div class="val">' + esc(e.qty === null ? "-" : e.qty) + " Ton · ₹" + esc(e.amt === null ? "-" : money(e.amt)) + "</div>";
+    else if (p) row = dt + '<div class="val">' + esc(p.qty) + " Ton · ₹" + esc(p.amt === null || p.amt === undefined ? "-" : money(p.amt)) + " <i>⏳ waiting to upload</i></div>";
+    else {
+      const d = S.asd[k] || {};
+      row = dt +
+        '<input type="number" inputmode="decimal" step="any" min="0" id="aq' + i + '" placeholder="Ton" value="' + esc(d.q || "") + '" oninput="asDraft(' + i + ')">' +
+        '<input type="number" inputmode="decimal" step="any" min="0" id="aa' + i + '" placeholder="Amount ₹" value="' + esc(d.a || "") + '" oninput="asDraft(' + i + ')">' +
+        '<button class="btn sv" id="asv' + i + '" onclick="asSave(' + i + ')"' + (String(d.q || "").trim() === "" ? " disabled" : "") + ">✓</button>";
+    }
+    return '<div class="' + cls + '"' + (isT ? ' id="asToday"' : "") + '><div class="asr">' + row + "</div></div>";
   }).join("");
 
   if (S.asScroll) { const t = $("asToday"); if (t) t.scrollIntoView({ block: "start" }); S.asScroll = false; }
 }
 
-function asDraft(i) {   // keeps what is being typed when the list refreshes in the background
+function asDraft(i) {   // keeps what is being typed when the list refreshes in the background; the ✓ works only when Ton is filled
   const e = S.assam[i];
   S.asd[e.id + "|" + e.date] = { q: $("aq" + i).value, a: $("aa" + i).value };
+  $("asv" + i).disabled = $("aq" + i).value.trim() === "";
 }
 
 async function asSave(i) {
   const e = S.assam[i], q = $("aq" + i).value.trim(), a = $("aa" + i).value.trim();
-  if (q === "" || a === "") { alert("Please enter both Qty and Approx Amount."); return; }
-  if (isNaN(Number(q)) || isNaN(Number(a)) || Number(q) < 0 || Number(a) < 0) { alert("Qty and Amount must be numbers."); return; }
-  if (!confirm("Save for " + (e.name || e.id) + " on " + dayNum(e.date) + "?\n\nQty: " + q + " Ton\nAmount: ₹" + a + "\n\nThis cannot be changed after saving.")) return;
-  await outPut({ opId: crypto.randomUUID(), type: "assam", entryId: crypto.randomUUID(), ts: Date.now(), uid: e.id, date: e.date, name: e.name, qty: Number(q), amt: Number(a) });
+  if (q === "") { alert("Please enter the Ton. Write 0 if there was no sale."); return; }
+  if (isNaN(Number(q)) || Number(q) < 0 || (a !== "" && (isNaN(Number(a)) || Number(a) < 0))) { alert("Ton and Amount must be numbers."); return; }
+  if (!confirm("Save for " + dayNum(e.date) + "?\n\nTon: " + q + "\nAmount: " + (a === "" ? "not entered" : "₹" + a) + "\n\nThis cannot be changed after saving.")) return;
+  await outPut({ opId: crypto.randomUUID(), type: "assam", entryId: crypto.randomUUID(), ts: Date.now(), uid: e.id, date: e.date, name: e.name, qty: Number(q), amt: a === "" ? null : Number(a) });
   delete S.asd[e.id + "|" + e.date];
   bgSync(); render(); sync();
+}
+
+/* ===== ADMIN: Assam Sale (everybody; month total on top, date-wise list below) ===== */
+async function fetchAdminAssam(month) {
+  const A = S.asAdm || (S.asAdm = { month: "", data: null, busy: false, err: "" });
+  if (month !== undefined) A.month = month;
+  if (A.busy || !S.session) return;
+  if (!navigator.onLine) { A.err = "Internet connection is needed."; renderAdminAssam(); return; }
+  A.busy = true; A.err = ""; renderAdminAssam();
+  try {
+    const r = await api({ action: "assamAdmin", token: S.session.token, month: A.month });
+    if (r.auth === false) { S.needLogin = true; render(); }
+    else if (!r.ok) A.err = r.message || "Something went wrong.";
+    else { A.data = r; A.month = r.month; }
+  } catch (e) { A.err = "Network problem — please try again."; }
+  A.busy = false; renderAdminAssam();
+}
+
+function renderAdminAssam() {
+  const A = S.asAdm, top = $("asAdmTop"), list = $("asAdmList");
+  if (!top || !list) return;
+  const d = A && A.data;
+  if (!d) {
+    top.innerHTML = '<div class="card sub" style="text-align:center">' + (A && A.busy ? "Loading…" : (A && A.err) || "No data yet. Tap Refresh.") + "</div>";
+    list.innerHTML = ""; return;
+  }
+  const mLabel = ym => new Date(+ym.slice(0, 4), +ym.slice(5) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  const fn = n => String(n || "").split(" ")[0];
+  const sel = '<select onchange="fetchAdminAssam(this.value)"' + (A.busy ? " disabled" : "") + ' style="margin:0;width:auto;padding:5px 8px;font-size:12px;border-radius:8px;background:rgba(255,255,255,.06);color:var(--cream);border:1px solid rgba(240,180,41,.3)">' +
+    d.months.map(m => '<option value="' + m + '"' + (m === d.month ? " selected" : "") + ">" + esc(mLabel(m)) + "</option>").join("") + "</select>";
+  let tt = 0, ta = 0; d.people.forEach(p => { tt += p.t; ta += p.a; });
+  const col = (n, t, a, extra) => '<div style="flex:1 0 74px;text-align:center;min-width:0;' + (extra || "") + '"><div style="font-weight:700;color:var(--gold);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(n) + '</div>' +
+    '<div style="font-size:15px;font-weight:700;color:var(--cream);margin-top:5px">' + esc(Math.round(t * 100) / 100) + ' <small style="font-weight:400;font-size:10px">Ton</small></div>' +
+    '<div style="font-size:12px;color:#D8CBA5;margin-top:2px">₹' + esc(money(Math.round(a * 100) / 100)) + "</div></div>";
+  top.innerHTML = '<div class="card" style="padding:12px;margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:13px;color:var(--gold)">ASSAM SALE · ' + esc(mLabel(d.month).toUpperCase()) + "</b>" + sel + "</div>" +
+    (d.people.length ? '<div style="display:flex;gap:4px;overflow-x:auto;margin-top:12px">' + d.people.map(p => col(fn(p.n), p.t, p.a)).join("") + (d.people.length > 1 ? col("Total", tt, ta, "border-left:1px solid rgba(240,180,41,.25)") : "") + "</div>" : '<div class="sub" style="margin-top:10px;text-align:center">No rows for this month.</div>') + "</div>";
+
+  const groups = [];
+  d.rows.forEach(r => { let g = groups[groups.length - 1]; if (!g || g.date !== r.date) { g = { date: r.date, rows: [] }; groups.push(g); } g.rows.push(r); });
+  list.innerHTML = groups.map(g =>
+    '<div class="asd' + (dayName(g.date) === "Sunday" ? " sun" : "") + '"><div class="ah">' + esc(dayNum(g.date)) + " · " + esc(dayName(g.date)) + "</div>" +
+    g.rows.map(r => '<div class="asr adm"><div><b style="color:var(--cream)">' + esc(fn(r.name || r.id)) + "</b></div>" +
+      (r.qty === null && r.amt === null ? '<div class="val" style="opacity:.4">not filled</div>' : '<div class="val">' + esc(r.qty === null ? "-" : r.qty) + " Ton · ₹" + esc(r.amt === null ? "-" : money(r.amt)) + "</div>") + "</div>").join("") + "</div>").join("");
 }
 
 /* Ask the browser to upload waiting entries as soon as the internet is back, even if the app is closed (Android Chrome) */
