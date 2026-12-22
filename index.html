@@ -359,7 +359,8 @@ select option,select optgroup{background:#1C1913;color:var(--cream)}
 
 <div id="camBox" style="display:none;position:fixed;inset:0;z-index:50;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:16px">
   <video id="camVideo" playsinline muted style="width:100%;max-height:70vh;object-fit:contain;transform:scaleX(-1)"></video>
-  <div style="display:flex;gap:12px;width:100%;max-width:380px;padding:0 20px"><button class="btn ghost" onclick="closeCam()">Cancel</button><button class="btn ghost" id="camFlip" onclick="flipCam()" style="flex:0 0 56px;width:56px;padding:0;font-size:20px" aria-label="Switch camera">🔄</button><button class="btn" onclick="snap()">Capture</button></div>
+  <div id="camGpsBox" style="display:none;width:100%;max-width:380px;padding:0 20px;text-align:center;box-sizing:border-box"><div id="camGps" style="font-size:13px;color:var(--cream)"></div><input id="camMan" type="text" maxlength="80" autocomplete="off" placeholder="Type your area / place name" oninput="camGate()" style="display:none;margin:8px 0 0"></div>
+  <div style="display:flex;gap:12px;width:100%;max-width:380px;padding:0 20px"><button class="btn ghost" onclick="closeCam()">Cancel</button><button class="btn ghost" id="camFlip" onclick="flipCam()" style="flex:0 0 56px;width:56px;padding:0;font-size:20px" aria-label="Switch camera">🔄</button><button class="btn" id="camSnap" onclick="snap()">Capture</button></div>
 </div>
 
 <script>
@@ -491,7 +492,7 @@ async function doLogin() {
     await kvSet("session", S.session); await kvSet("snap", r.attendance); await kvSet("holidays", r.holidays);
     await kvSet("wipe", false); await kvSet("lastOnline", Date.now()); S.needLogin = false; S.err = ""; $("p").value = "";
     if (r.details) { S.details = r.details; await kvSet("details", r.details); }
-    S.bag = null; await kvSet("bag", null);   // never show a previous user's report
+    S.bag = null; await kvSet("bag", null); await kvSet("mvpics", null);   // never show a previous user's report
     S.mv = null; await kvSet("mv", null);
     S.dash = null; await kvSet("dash", null);   // never show a previous user's dashboard
     S.leaves = null; await kvSet("leaves", null);
@@ -572,7 +573,7 @@ function manLocInput() { render(); }
 
 function fetchLoc() {
   const note = $("gps");
-  clearTimeout(S.locTimer); hideManLoc();
+  clearTimeout(S.locTimer); hideManLoc(); geoWarm();
   if (!navigator.geolocation) { note.textContent = "This phone does not support location."; showManLoc(); return; }
   const ok = pos => { clearTimeout(S.locTimer); S.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }; note.textContent = "Location ready ✓"; hideManLoc(); render(); };
   S.locTimer = setTimeout(() => { if (!S.coords) { note.textContent = "Location not found."; showManLoc(); } }, 30000);
@@ -592,11 +593,17 @@ function onPhoto(ev) {
   const rd = new FileReader();
   rd.onload = e => {
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const w = Math.min(1000, img.width), h = Math.round(img.height * w / img.width);
       const c = document.createElement("canvas"); c.width = w; c.height = h;
       c.getContext("2d").drawImage(img, 0, 0, w, h);
-      S.photo = c.toDataURL("image/jpeg", 0.65);
+      if (stampOn()) {   // the phone's own camera app was used: stamp with the location of the moment
+        const when = Math.abs(Date.now() - f.lastModified) < 900000 ? new Date(f.lastModified) : new Date();
+        const fix = CG.fix || await new Promise(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude }), () => r(null), { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }) : r(null));
+        drawStamp(c, await stampInfo(when, fix, ""));
+        camHandOff(fix, "");
+      }
+      S.photo = c.toDataURL("image/jpeg", 0.7);
       $("prev").src = S.photo; $("prev").style.display = "block";
       S.proc = false; render();
       if (S.camFor === "mv" || S.camFor === "exp") mvPhotoDone();
@@ -670,6 +677,7 @@ let camStream = null, camFacing = "environment";
 function camFile() { $("cam").setAttribute("capture", S.camFor === "mv" || S.camFor === "exp" ? "environment" : "user"); $("cam").click(); }
 async function takePhoto() {
   localStorage.setItem("camAt", Date.now());
+  geoWarm();
   logEvt("camera open");
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFile();
   try {
@@ -677,6 +685,7 @@ async function takePhoto() {
     await camOpen(mvCam ? "environment" : "user");
     $("camFlip").style.display = mvCam ? "" : "none";   // front / back switch only for Market Visit and Expense photos
     $("camBox").style.display = "flex";
+    camGeoStart();
   } catch (e) { logEvt("camera blocked: " + (e && e.name)); closeCam(true); camFile(); }   // camera blocked or not supported: use the phone's camera app instead
 }
 /* open the camera facing "user" (front) or "environment" (back); "exact" makes the switch work on phones that ignore a plain hint */
@@ -696,18 +705,152 @@ async function flipCam() {
   catch (e) { try { await camOpen(camFacing); } catch (e2) {} alert("This phone could not switch the camera."); }
   btn.disabled = false;
 }
-function snap() {
+/* ===== PHOTO STAMP (Market Visit + Attendance photos): place, address, lat/long, date-time, "Captured by Swastik App" ===== */
+const CG = { fix: null, wid: null, timer: null };           // location seen by the open camera
+const GA_KEY = "geoAddrC";                                   // addresses kept on the phone (so the camera never waits)
+const gaLoad = () => { try { return JSON.parse(localStorage.getItem(GA_KEY) || "[]"); } catch (e) { return []; } };
+function distM(a, b) {
+  const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const gaNear = fix => gaLoad().find(e => distM(e, fix) < 60) || null;
+const geoBusy = {};
+async function geoAddrFor(fix) {
+  const hit = gaNear(fix);
+  if (hit) return hit;
+  if (!navigator.onLine || !S.session) return null;
+  const key = fix.lat.toFixed(3) + "," + fix.lng.toFixed(3);
+  if (geoBusy[key]) return geoBusy[key];
+  geoBusy[key] = (async () => {
+    try {
+      const r = await api({ action: "geoAddr", token: S.session.token, lat: fix.lat, lng: fix.lng });
+      if (r && r.ok && (r.title || r.addr)) {
+        const e = { lat: fix.lat, lng: fix.lng, title: r.title || "", addr: r.addr || "" }, arr = gaLoad();
+        arr.unshift(e); localStorage.setItem(GA_KEY, JSON.stringify(arr.slice(0, 40)));
+        return e;
+      }
+    } catch (e) {}
+    return null;
+  })();
+  const res = await geoBusy[key];
+  delete geoBusy[key];
+  return res;
+}
+/* quiet look at where the phone is, so the address is already on the phone when the camera opens */
+function geoWarm() {
+  if (!navigator.geolocation || !navigator.onLine || !S.session || Date.now() - (S.warmAt || 0) < 120000) return;
+  S.warmAt = Date.now();
+  navigator.geolocation.getCurrentPosition(p => geoAddrFor({ lat: p.coords.latitude, lng: p.coords.longitude }), () => {}, { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
+}
+const stampOn = () => S.camFor === "mv" || S.camFor === "att";
+const camNeedLoc = () => S.camFor === "att" || (S.camFor === "mv" && mvRulesNow().loc);
+const camManVal = () => ($("camMan") ? $("camMan").value : "").replace(/\s+/g, " ").trim();
+function camGate() { const b = $("camSnap"); if (b) b.disabled = stampOn() && camNeedLoc() && !CG.fix && camManVal().length < 3; }
+function camSetGps(t) { const g = $("camGps"); if (g) g.textContent = t; }
+function camShowMan() { if (!CG.fix) { $("camMan").style.display = "block"; camGate(); } }
+function camGeoStop() {
+  if (CG.wid !== null && navigator.geolocation) navigator.geolocation.clearWatch(CG.wid);
+  CG.wid = null; clearTimeout(CG.timer);
+}
+function camGeoStart() {
+  camGeoStop(); CG.fix = null;
+  const box = $("camGpsBox");
+  if (!stampOn()) { box.style.display = "none"; camGate(); return; }
+  box.style.display = ""; $("camMan").style.display = "none"; $("camMan").value = "";
+  camSetGps("📍 Finding location…");
+  const ok = pos => {
+    CG.fix = { lat: pos.coords.latitude, lng: pos.coords.longitude, t: Date.now() };
+    camSetGps("📍 " + CG.fix.lat.toFixed(5) + ", " + CG.fix.lng.toFixed(5) + " ✓");
+    $("camMan").style.display = "none"; camGate(); geoAddrFor(CG.fix);
+  };
+  if (!navigator.geolocation) { camSetGps("This phone does not support location. Type your area below."); camShowMan(); return; }
+  navigator.geolocation.getCurrentPosition(ok, () => {}, { enableHighAccuracy: false, timeout: 4000, maximumAge: 120000 });
+  CG.wid = navigator.geolocation.watchPosition(ok, err => {
+    if (CG.fix) return;
+    if (err && err.code === 1) { camSetGps("Location permission is off. Please allow location, or type your area below."); camShowMan(); }
+  }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+  CG.timer = setTimeout(() => { if (!CG.fix) { camSetGps("Location not found. Type your area below."); camShowMan(); } }, 30000);   // same 30 seconds as before
+  camGate();
+}
+
+/* "Tuesday, 22/12/2026 11:08 AM GMT +05:30" — the time of the phone that takes the photo */
+function stampDate(d) {
+  const p = n => String(n).padStart(2, "0"), off = -d.getTimezoneOffset(), a = Math.abs(off);
+  return d.toLocaleDateString("en-GB", { weekday: "long" }) + ", " + p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " +
+    d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) + " GMT " + (off < 0 ? "-" : "+") + p(Math.floor(a / 60)) + ":" + p(a % 60);
+}
+async function stampInfo(when, fix, man) {
+  const I = { when: when, lat: null, lng: null, title: "", addr: "" };
+  if (fix) {
+    I.lat = fix.lat; I.lng = fix.lng;
+    const e = gaNear(fix) || await Promise.race([geoAddrFor(fix), new Promise(r => setTimeout(() => r(null), 2500))]);
+    if (e) { I.title = e.title; I.addr = e.addr; }
+  } else if (man) I.title = man;
+  return I;
+}
+function drawStamp(c, I) {
+  const g = c.getContext("2d"), W = c.width, H = c.height, u = W / 30, pad = u * 0.5, inner = u * 0.5, fs = u * 0.72, tf = u * 1.05;
+  const font = (px, b) => (b ? "bold " : "") + Math.round(px) + "px Roboto, Arial, Helvetica, sans-serif";
+  const maxW = W - 2 * pad - 2 * inner;
+  const wrap = (txt, px, bold) => {
+    g.font = font(px, bold);
+    const out = []; let cur = "";
+    String(txt).split(/\s+/).forEach(w => { const t = cur ? cur + " " + w : w; if (g.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; });
+    if (cur) out.push(cur);
+    return out;
+  };
+  const lines = [];
+  if (I.title) wrap(I.title, tf, true).slice(0, 2).forEach(t => lines.push({ t: t, px: tf, b: true }));
+  if (I.addr) wrap(I.addr, fs).slice(0, 3).forEach(t => lines.push({ t: t, px: fs }));
+  if (I.lat !== null) lines.push({ t: "Lat " + I.lat.toFixed(5) + "° Long " + I.lng.toFixed(5) + "°", px: fs });
+  lines.push({ t: stampDate(I.when), px: fs });
+  lines.push({ t: "Note : Captured by Swastik App", px: fs });
+  const gap = 1.3, boxH = lines.reduce((a, l) => a + l.px * gap, 0) + 2 * inner * 0.8, boxY = H - pad - boxH;
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  g.fillStyle = "rgba(0,0,0,0.58)"; rr(pad, boxY, W - 2 * pad, boxH, u * 0.35); g.fill();
+  let y = boxY + inner * 0.8;
+  lines.forEach(l => { g.font = font(l.px, l.b); g.fillStyle = "#fff"; g.textBaseline = "top"; g.fillText(l.t, pad + inner, y + l.px * (gap - 1) / 2); y += l.px * gap; });
+  // small tag above the box (right side): where GPS Map Camera shows its name
+  const tag = "Swastik App", bf = fs * 0.95; g.font = font(bf, true);
+  const tw = g.measureText(tag).width, bh = bf * 1.9, bw = tw + bf * 2.4, bx = W - pad - bw, by = boxY - bh - u * 0.25;
+  g.fillStyle = "rgba(0,0,0,0.58)"; rr(bx, by, bw, bh, bh / 2); g.fill();
+  g.fillStyle = "#F0B429"; g.beginPath(); g.arc(bx + bf * 0.95, by + bh / 2, bf * 0.38, 0, 7); g.fill();
+  g.fillStyle = "#fff"; g.textBaseline = "middle"; g.fillText(tag, bx + bf * 1.6, by + bh / 2 + 1);
+}
+/* the typed area / the found location goes back to the screen that opened the camera, so it needs no second step */
+function camHandOff(fix, man) {
+  if (S.camFor === "att") {
+    if (fix && !S.coords) { S.coords = { lat: fix.lat, lng: fix.lng }; if ($("gps")) $("gps").textContent = "Location ready ✓"; hideManLoc(); render(); }
+    else if (!fix && man && !S.coords) { showManLoc(); $("manLocIn").value = man; render(); }
+  } else if (S.camFor === "mv") {
+    const m = mvS();
+    if (!m.needLoc || m.coords) return;
+    if (fix) { m.coords = { lat: fix.lat, lng: fix.lng }; if ($("mvGps")) $("mvGps").textContent = "Location ready ✓"; if ($("mvManLoc")) { $("mvManLoc").style.display = "none"; $("mvManIn").value = ""; } }
+    else if (man && $("mvManLoc")) { $("mvManLoc").style.display = "block"; $("mvManIn").value = man; }
+  }
+}
+let snapBusy = false;
+async function snap() {
   const v = $("camVideo");
-  if (!v.videoWidth) return;
-  const w = Math.min(1000, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
-  c.getContext("2d").drawImage(v, 0, 0, w, h);
-  S.photo = c.toDataURL("image/jpeg", 0.65);
-  $("prev").src = S.photo; $("prev").style.display = "block";
-  closeCam(); render();
-  if (S.camFor === "mv" || S.camFor === "exp") mvPhotoDone();
+  if (!v.videoWidth || snapBusy) return;
+  snapBusy = true;
+  try {
+    const when = new Date(), fix = CG.fix, man = camManVal();   // time of the phone, at the moment of the click
+    const w = Math.min(1000, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d").drawImage(v, 0, 0, w, h);
+    const on = stampOn();
+    if (on) drawStamp(c, await stampInfo(when, fix, man));
+    S.photo = c.toDataURL("image/jpeg", 0.7);
+    $("prev").src = S.photo; $("prev").style.display = "block";
+    if (on) camHandOff(fix, man);
+    closeCam(); render();
+    if (S.camFor === "mv" || S.camFor === "exp") mvPhotoDone();
+  } finally { snapBusy = false; }
 }
 function closeCam(keepMark) {
+  camGeoStop();
   if (camStream) camStream.getTracks().forEach(t => t.stop());
   camStream = null; $("camBox").style.display = "none";
   if (keepMark !== true) localStorage.removeItem("camAt");
@@ -1557,7 +1700,7 @@ function mvCard(r, own, t) {
   const canAct = own && open && r.date <= t, canEdit = own && open && r.type !== "Extra";
   const nPh = (r.photos || []).length, pend = r.pendPhotos || 0, ed = m.edits[r.id], id = esc(r.id);
   const loc = /^https:\/\//i.test(r.loc) ? aLink(r.loc, "📍 Location") : (r.loc ? "📍 " + esc(r.loc) : (r.pendLoc ? "📍 ⏳" : ""));
-  const ph = (r.photos || []).map((u, i) => aLink(u, "📷 " + (i + 1))).join("");
+  const ph = nPh ? '<a href="#" onclick="mvPhotos(\'' + id + '\');return false">📷 ' + nPh + (nPh > 1 ? " Photos" : " Photo") + "</a>" : "";
   const chip = '<span class="st ' + (r.done ? "yes" : r.status === "Uncompleted" ? "no" : "pend") + '">' + esc(r.done ? "Completed" : r.status) + "</span>";
   const right = canAct
     ? '<button class="btn ghost mini" onclick="mvOpenShot(\'' + id + '\')">📷 Capture</button><button class="btn mini" onclick="mvOpenDone(\'' + id + '\')">✔ Complete</button>'
@@ -1573,6 +1716,7 @@ function mvCard(r, own, t) {
     (canEdit ? '<div id="pn_' + id + '" style="display:' + (changed ? "flex" : "none") + ';gap:8px;margin-top:6px"><input class="mvnote" id="pi_' + id + '" maxlength="200" autocomplete="off" placeholder="Note: why is the place changed?" value="' + esc(ed ? ed.note : "") + '" oninput="mvEdit(\'' + id + '\')"><button class="btn mini" id="ps_' + id + '" onclick="mvPlaceSave(\'' + id + '\')"' + (changed && mvNorm(ed.note).length >= 3 ? "" : " disabled") + '>Save</button></div>' : "") +
     (r.reason ? '<div class="sub" style="font-size:12px;margin-top:4px">Note: ' + esc(r.reason) + "</div>" : "") +
     (loc || ph || pend ? '<div class="aal" style="margin-top:8px">' + loc + ph + (pend ? '<span style="color:#F0B429">⏳ ' + pend + " photo" + (pend > 1 ? "s" : "") + " uploading</span>" : "") + "</div>" : "") +
+    (own && (r.done || r.pendDone) ? '<div style="margin-top:10px;text-align:right"><button class="btn ghost mini" onclick="mvShare(\'' + id + '\')">↗ Share</button></div>' : "") +
     (r.pending ? '<div class="sub" style="font-size:12px;margin-top:6px;color:#F0B429">⏳ Waiting to upload</div>' : "") +
     (own && today && open ? '<button class="mvplus" onclick="mvOpenExtra()" aria-label="Add extra visit">＋</button>' : "") +
     "</div>";
@@ -1731,6 +1875,7 @@ async function mvOpenShot(id) {
     '<button class="btn" id="mvVSub" onclick="mvSubmit()" disabled>Save</button>' +
     '<div class="sub" id="mvGps" style="text-align:center;margin-top:12px">' + (m.needLoc && rules.loc ? "Finding your location…" : "") + "</div>" +
     '<div class="sub" style="text-align:center;font-size:12px;margin-top:6px">You can capture again for more photos.</div>' + mvClose);
+  geoWarm();
   if (m.needLoc) mvLocStart();
   mvCheck();
 }
@@ -1755,6 +1900,47 @@ function mvPhotoDone() {
   const m = mvS();
   if (m.mode === "exp") { if (S.photo && m.expPhotos.length < 6) m.expPhotos.push(S.photo); S.photo = null; mvThumbs(); return; }
   const p = $("mvPrev"); if (p && S.photo) { p.src = S.photo; p.style.display = "block"; } mvCheck();
+}
+
+/* all photos of a visit behind ONE icon: tap it and the photos open line by line */
+async function mvPhotos(id) {
+  const row = (await mvRowsNow()).find(r => r.id === id);
+  if (!row) return;
+  const links = row.photos || [], pend = row.pendPhotos || 0;
+  mvSheetOpen('<div class="dtitle" style="margin-top:0">PHOTOS</div><div style="font-weight:700;margin-bottom:6px">' + esc(row.place) + "</div>" +
+    links.map((u, i) => '<div style="padding:11px 0;border-top:1px solid rgba(255,255,255,.08);font-size:14px">' + aLink(u, "📷 Photo " + (i + 1)) + "</div>").join("") +
+    (pend ? '<div class="sub" style="padding:11px 0;border-top:1px solid rgba(255,255,255,.08);color:#F0B429">⏳ ' + pend + " more uploading</div>" : "") + mvClose);
+}
+
+/* stamped photos of a visit are kept on this phone for 10 days, so the whole visit can be shared at once */
+async function mvPicSave(rowId, url) {
+  try {
+    const all = (await kvGet("mvpics")) || {}, now = Date.now();
+    Object.keys(all).forEach(k => { if (now - all[k].t > 10 * 864e5) delete all[k]; });
+    const e = all[rowId] || (all[rowId] = { t: now, p: [] });
+    e.t = now; e.p.push(url); if (e.p.length > 30) e.p.shift();
+    await kvSet("mvpics", all);
+  } catch (e) {}
+}
+/* Share: every photo of the visit goes in one go; the phone's share list opens and WhatsApp is picked there */
+async function mvShare(id) {
+  const row = (await mvRowsNow()).find(r => r.id === id);
+  if (!row) return;
+  const pics = (((await kvGet("mvpics")) || {})[id] || {}).p || [];
+  const who = (S.session && S.session.profile && S.session.profile.name) || "";
+  const text = "Market Visit\nPlace: " + row.place + "\nDate: " + row.date + (who ? "\nBy: " + who : "") + (row.loc ? "\nLocation: " + row.loc : "");
+  try {
+    if (pics.length && navigator.canShare) {
+      const files = await Promise.all(pics.map(async (u, i) => new File([await (await fetch(u)).blob()], "visit_" + (i + 1) + ".jpg", { type: "image/jpeg" })));
+      if (navigator.canShare({ files: files })) { await navigator.share({ files: files, text: text }); return; }
+    }
+    if (!pics.length) alert("The photos of this visit are not saved on this phone, so only the details will be shared.");
+    if (navigator.share) await navigator.share({ text: text });
+    else window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  } catch (e) {
+    if (e && e.name === "AbortError") return;   // the person closed the share list
+    alert("Could not share. Please try again.");
+  }
 }
 
 /* Complete: locks the visit */
@@ -1798,6 +1984,7 @@ async function mvSubmit() {
   else if (m.mode === "shot") op = Object.assign(base, { type: "mvshot", rowId: m.row.id, lat: m.needLoc && m.coords ? m.coords.lat : null, lng: m.needLoc && m.coords ? m.coords.lng : null, manualLoc: m.needLoc && !m.coords && mvManOk() ? mvNorm($("mvManIn").value) : "", photo: S.photo || "" });
   else op = Object.assign(base, { type: "mvdone", rowId: m.row.id });
   await outPut(op);   // saved on the phone first, uploads when there is net
+  if (m.mode === "shot" && S.photo) await mvPicSave(m.row.id, S.photo);
   bgSync();
   mvSheetClose(); await renderMv();
   sync();
